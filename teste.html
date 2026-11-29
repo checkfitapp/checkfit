@@ -6280,19 +6280,27 @@ function pratoTexto(x, D, a, yBase, W, o){
   x.letterSpacing = '2px'; x.fillText(nm, a, y); try{ x.letterSpacing = '0px'; }catch(e){}
   x.restore(); return y - o.sN;
 }
+/* logo no mesmo bloco da descrição: à direita, centralizada na altura do texto, com um fio separando */
+function pratoBloco(x, dir, topo, fim, modo){
+  const alt = fim - topo, h = Math.max(90, Math.min(150, alt * .62)), w = 250, y = topo + (alt - h) / 2;
+  x.save(); x.fillStyle = 'rgba(255,255,255,.55)'; x.fillRect(dir - w - 34, topo + alt * .12, 2.5, alt * .76); x.restore();
+  pratoLogo(x, dir, y, w, h, modo);
+}
 async function pratoPng(D, foto, o){
   await postFonts(); if(PROX) await proImg(PROX);
   if(o.modo === 'fig'){
-    const W = 1080, tmp = fgCanvas(W, 700), x = tmp.getContext('2d'); const topo = pratoTexto(x, D, 40, 560, W - 360, {kcal:o.kcal, sK:84, sI:40, sN:34, fig:1});
-    pratoLogo(x, W - 40, 470, 280, 110, o.logo); return fgCortar(tmp);
+    const W = 1080, tmp = fgCanvas(W, 700), x = tmp.getContext('2d'), base = 560, fim = base + (o.kcal && D.ia && D.selo ? 60 : 16);
+    const topo = pratoTexto(x, D, 40, base, W - 380, {kcal:o.kcal, sK:84, sI:40, sN:34, fig:1});
+    pratoBloco(x, W - 40, topo, fim, o.logo); return fgCortar(tmp);
   }
   const W = 1080, H = 1920, cv = fgCanvas(W, H), x = cv.getContext('2d');
   const img = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = foto; });
   x.fillStyle = '#111'; x.fillRect(0, 0, W, H);
   if(img){ const k = Math.max(W / img.width, H / img.height), iw = img.width * k, ih = img.height * k; x.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih); }
   const g = x.createLinearGradient(0, H - 760, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.55, 'rgba(0,0,0,.35)'); g.addColorStop(1, 'rgba(0,0,0,.72)'); x.fillStyle = g; x.fillRect(0, H - 760, W, 760);
-  pratoTexto(x, D, 64, H - 150, W - 128, {kcal:o.kcal, sK:78, sI:38, sN:32});
-  pratoLogo(x, W - 60, 80, 300, 120, o.logo);
+  const base = H - 150, fim = base + (o.kcal && D.ia && D.selo ? 56 : 14);
+  const topo = pratoTexto(x, D, 64, base, W - 128 - 300, {kcal:o.kcal, sK:78, sI:38, sN:32});
+  pratoBloco(x, W - 60, topo, fim, o.logo);
   return cv;
 }
 async function pratoGerar(){
