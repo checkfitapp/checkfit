@@ -3363,7 +3363,7 @@ async function meuDiaImg(date, mostrar){
 /* janela de compartilhar */
 async function postAbrir(kind, ref, modo){
   const old = S.post && S.post.kind === kind && S.post.ref === ref ? S.post : null;
-  S.post = {kind, ref, modo:modo || (old && old.modo) || 'cartao', fig:old ? old.fig : null, mostrar:old ? old.mostrar : false, foto:old ? old.foto : null, pos:old ? old.pos : 'barra', loading:true}; S.plus = false; render();
+  S.post = {kind, ref, modo:modo || (old && old.modo) || 'cartao', fig:old ? old.fig : null, mostrar:old ? old.mostrar : false, foto:old ? old.foto : null, pos:old ? old.pos : 'barra', est:old ? old.est : 'claro', loading:true}; S.plus = false; render();
   const P = S.post;
   if(P.modo === 'foto' && !P.foto){ P.loading = false; render(); return; }
   try{
@@ -3393,6 +3393,7 @@ function postSheet(){
     <p class="tip" style="margin:0 0 8px">${dicas[P.modo]}</p>
     ${P.modo === 'foto' ? `<label class="${P.foto ? 'ghost' : 'primary'} relbtnl" for="post-foto" style="display:flex;justify-content:center;margin-bottom:8px">📷 ${P.foto ? 'Trocar foto' : 'Escolher foto'}</label><input type="file" id="post-foto" accept="image/*" hidden>${P.foto ? `<div class="opts" style="padding:0 0 8px" role="group" aria-label="Posição"><span class="sub" style="align-self:center">Estilo:</span><button class="chip" data-act="postpos" data-v="barra" aria-pressed="${P.pos === 'barra'}">Barra discreta</button><button class="chip" data-act="postpos" data-v="rodape" aria-pressed="${P.pos === 'rodape'}">Faixa embaixo</button><button class="chip" data-act="postpos" data-v="topo" aria-pressed="${P.pos === 'topo'}">Faixa em cima</button></div>` : ''}` : ''}
     ${P.modo === 'figura' ? `<div class="opts" style="padding:0 0 8px" role="group" aria-label="Modelo"><span class="sub" style="align-self:center">Modelo:</span>${(P.kind === 'cardio' ? FG_CARDIO : P.kind === 'dia' ? FG_DIA : FG_TREINO).map(([v, n]) => `<button class="chip" data-act="postfig" data-v="${v}" aria-pressed="${P.fig === v}">${n}</button>`).join('')}</div>` : ''}
+    ${P.modo === 'cartao' && P.kind === 'treino' ? `<div class="opts" style="padding:0 0 8px" role="group" aria-label="Estilo do cartão"><span class="sub" style="align-self:center">Estilo:</span><button class="chip" data-act="postest" data-v="claro" aria-pressed="${P.est !== 'escuro'}">Claro</button><button class="chip" data-act="postest" data-v="escuro" aria-pressed="${P.est === 'escuro'}">Escuro</button></div>` : ''}
     ${P.modo === 'adesivo' ? `<div class="opts" style="padding:0 0 8px" role="group" aria-label="Estilo"><span class="sub" style="align-self:center">Estilo:</span><button class="chip" data-act="postpos" data-v="barra" aria-pressed="${P.pos === 'barra'}">Barra discreta</button><button class="chip" data-act="postpos" data-v="rodape" aria-pressed="${P.pos !== 'barra'}">Completo</button></div>` : ''}
     ${prev}</div>`;
 }
@@ -3407,6 +3408,7 @@ function postAct(a, b){
   if(a === 'postm'){ const P = S.post; if(P){ P.mostrar = !!b.checked; postAbrir('dia', P.ref); } return true; }
   if(a === 'postpos'){ const P = S.post; if(P){ P.pos = b.dataset.v; postAbrir(P.kind, P.ref, P.modo); } return true; }
   if(a === 'postmodo'){ const P = S.post; if(P) postAbrir(P.kind, P.ref, b.dataset.v); return true; }
+  if(a === 'postest'){ const P = S.post; if(P){ P.est = b.dataset.v; postAbrir(P.kind, P.ref, 'cartao'); } return true; }
   if(a === 'postfig'){ const P = S.post; if(P){ P.fig = b.dataset.v; postAbrir(P.kind, P.ref, 'figura'); } return true; }
   if(a === 'postcopy'){ const P = S.post; if(P && P.blob){ try{ navigator.clipboard.write([new ClipboardItem({'image/png':P.blob})]).then(() => toast((P.modo === 'figura' ? 'Figurinha' : 'Adesivo') + ' copiad' + (P.modo === 'figura' ? 'a' : 'o') + '! Agora abra os Stories e cole.')).catch(() => toast('Não consegui copiar. Use Salvar ou enviar.')); }catch(e){ toast('Não consegui copiar. Use Salvar ou enviar.'); } } return true; }
   if(a === 'postshare'){ const P = S.post; if(P && P.file) navigator.share({files:[P.file]}).catch(() => {}); return true; }
@@ -3624,6 +3626,7 @@ function adDesenhar(x, W, y0, A){
 }
 async function adesivoPng(kind, ref, mostrar, pos){
   await postFonts();
+  if(kind === 'treino'){ const T = taDados(ref); if(!T) throw new Error('sem dados'); if(PROX) await proImg(PROX); return pos === 'barra' ? taBarra(T) : taVertical(T); }
   if(pos === 'barra'){ const B = adBarraDados(kind, ref, mostrar); if(!B) throw new Error('sem dados'); const W = 1080, cv = document.createElement('canvas'); cv.width = W; cv.height = 150; adBarra(cv.getContext('2d'), W, 66, B); return cv; } const A = adDados(kind, ref, mostrar); if(!A) throw new Error('sem dados');
   const W = 1080, tmp = document.createElement('canvas'); tmp.width = W; tmp.height = 1100; const h = adDesenhar(tmp.getContext('2d'), W, 30, A);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = Math.ceil(h + 60); adDesenhar(cv.getContext('2d'), W, 30, A); return cv;
@@ -3695,6 +3698,7 @@ function adBarra(x, W, cy, B){
   x.restore();
 }
 async function comFotoPng(kind, ref, mostrar, url, pos){
+  if(kind === 'treino'){ const T = taDados(ref); if(!T) throw new Error('sem dados'); if(PROX) await proImg(PROX); return taFoto(T, url, pos); }
   await postFonts(); const A = adDados(kind, ref, mostrar); if(!A) throw new Error('sem dados');
   const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
   const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
@@ -3993,7 +3997,7 @@ function habBanner(){
 
 /* ---------- Posts de cardio e WOD (cartão, adesivo, foto) ---------- */
 function cartaoPor(kind, ref, mostrar){
-  if(kind === 'treino') return cartaoTreino(ref);
+  if(kind === 'treino') return taCartao(ref);
   if(kind === 'cardio') return cartaoCardio(ref);
   if(kind === 'wod') return cartaoWod(ref);
   return cartaoDia(ref, mostrar);
@@ -5768,7 +5772,7 @@ function topoProfs(){
 
 /* ---------- Figurinhas (adesivo com contorno branco): fim do treino de musculação e de aeróbio ---------- */
 const FG = {lime:'#A6F02A', dark:'#0A0A0A', borda:9, modo:'preto'};
-const FG_TREINO = [['destaque', 'Destaque'], ['halteres', 'Halteres'], ['faixa', 'Faixa'], ['coluna', 'Coluna']];
+const FG_TREINO = [['vertical', 'Vertical'], ['lista', 'Lista'], ['faixac', 'Faixa clara'], ['faixa', 'Faixa']];
 const FG_CARDIO = [['contador', 'Contador'], ['faixa', 'Faixa']];
 const FG_DIA = [['lista', 'Lista'], ['grade', 'Quadros'], ['faixa', 'Faixa']];
 const FG_ESP = {esteira:'sil:🏃', corrida:'sil:🏃', caminhada:'sil:🚶', bike:'sil:🚴', eliptico:'sil:🏃', escada:'sil:🪜', remo:'sil:🚣', natacao:'sil:🏊', beach:'emo:🎾', futebol:'emo:⚽', funcional:'sil:🤸', crossfit:'sil:🏋️', musculacao:'sil:🏋️'};
@@ -6026,8 +6030,8 @@ async function figuraPng(kind, ref, estilo){
 function figuraPng0(kind, ref, estilo){
   if(kind === 'dia'){ const D = fgDadosDia(ref); return estilo === 'grade' ? fgDiaGrade(D) : estilo === 'faixa' ? fgDiaFaixa(D) : fgDiaLista(D); }
   if(kind === 'cardio'){ const C = fgDadosCardio(ref); if(!C) throw new Error('sem dados'); return estilo === 'faixa' ? fgFaixaCardio(C) : fgContador(C); }
-  const A = fgDadosTreino(ref); if(!A) throw new Error('sem dados');
-  return estilo === 'halteres' ? fgHalteres(A) : estilo === 'faixa' ? fgFaixa(A) : estilo === 'coluna' ? fgColuna(A) : fgDestaque(A);
+  const T = taDados(ref); if(!T) throw new Error('sem dados');
+  return estilo === 'lista' ? taLista(T) : estilo === 'faixac' ? taFaixaClara(T) : estilo === 'faixa' ? taFaixa(T) : taVertical(T);
 }
 
 /* ---------- Modo profissional (v60): marca do profissional por código e resumo para ele acompanhar ---------- */
@@ -6429,6 +6433,201 @@ function pratoAct(a, b){
   return false;
 }
 document.addEventListener('change', e => { const t = e.target; if(t && t.id === 'pp-foto' && t.files && t.files[0] && S.prato){ const P = S.prato; if(P.foto) try{ URL.revokeObjectURL(P.foto); }catch(err){} P.foto = URL.createObjectURL(t.files[0]); pratoGerar(); } });
+
+/* ---------- Artes do treino de musculação (v60): cartões claro/escuro, figurinhas, adesivos e foto ---------- */
+const TA_FRASES = ['Disciplina hoje, resultado amanhã!', 'Constância vence talento.', 'Um treino de cada vez.', 'Feito é melhor que perfeito.'];
+function taDados(ref){
+  const D = treinoPostDados(ref); if(!D) return null;
+  const m = D.min, h = Math.floor(m / 60), mm = m % 60, fim = new Date(D.sess.fim || D.sess.ini);
+  const dc = parse(D.date).toLocaleDateString('pt-BR', {weekday:'short', day:'numeric', month:'short'}).replace(/\./g, '').replace(/^(\w)/, c => c.toUpperCase()).replace(/,?\s(\d+)\sde\s/, ', $1 ');
+  return {titulo:D.nome, rot:D.rot !== D.nome ? D.rot : '', data:dataCap(D.date), dataC:dc + '.', hora:String(fim.getHours()).padStart(2, '0') + ':' + String(fim.getMinutes()).padStart(2, '0'),
+    dur:m < 60 ? m + ' min' : h + 'h' + String(mm).padStart(2, '0'), durL:m < 60 ? m + ' min' : h + 'h ' + String(mm).padStart(2, '0') + 'min',
+    series:D.series, kg:fmt(Math.round(D.vol)) + ' kg', kcal:D.kcal, pres:presTxt(), pr:D.prs[0] || null,
+    frase:D.prs.length ? 'Mais forte que ontem!' : TA_FRASES[(parse(D.date).getDate()) % TA_FRASES.length]};
+}
+/* cores: acento do profissional (ou verde do CheckFit) e texto escuro */
+function taCores(){ const P = PROX, c = P && P.claro;
+  return {ac:c ? c.btn : '#16A34A', ac2:c ? proMix(c.btn, '#000000', .3) : '#0E7A34', acV:P ? (P.fig || (P.rel && P.rel.lime) || c.btn) : '#A3E635', txt:c ? c.brand : '#14212B', escuro:'#14212B', mut:'#6B7280'}; }
+function taFit(x, t, s, min, maxW, o){ while(s > min && cw(x, t, {...o, s}) > maxW) s -= 2; return s; }
+function taIc(x, k, cx, cy, s, cor){ const l = CV.lime; CV.lime = cor; try{ cvIcone(x, k, cx, cy, s); } finally { CV.lime = l; } }
+function taCheck(x, cx, cy, r, fundo, cor){ x.save(); x.fillStyle = fundo; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill(); x.strokeStyle = cor; x.lineWidth = r * .26; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(cx - r * .42, cy + r * .02); x.lineTo(cx - r * .1, cy + r * .34); x.lineTo(cx + r * .46, cy - r * .3); x.stroke(); x.restore(); }
+function taPill(x, a, b, w, h, o){ o = o || {}; x.save(); if(o.sombra){ x.shadowColor = o.sombra; x.shadowBlur = h * .35; x.shadowOffsetY = h * .08; }
+  if(o.fill){ x.fillStyle = o.fill; icRR(x, a, b, w, h, o.r != null ? o.r : h / 2); x.fill(); } x.restore();
+  if(o.stroke){ x.save(); x.lineWidth = o.lw || 3; x.strokeStyle = o.stroke; const k = (o.lw || 3) / 2; icRR(x, a + k, b + k, w - 2 * k, h - 2 * k, (o.r != null ? o.r : h / 2) - k); x.stroke(); x.restore(); } }
+function taGrad(x, a, b, h, c1, c2){ const g = x.createLinearGradient(0, b, 0, b + h); g.addColorStop(0, c1); g.addColorStop(1, c2); return g; }
+/* logo: colorida (fundo claro) ou "clara" (partes escuras viram brancas, para fundo escuro) */
+const TA_LOGO = {};
+function taLogoImg(modo){
+  const P = PROX, I = P && (P._imgL || P._img); if(!I) return null; if(modo !== 'claro') return I;
+  const k = (P.cod || '') + ':claro'; if(TA_LOGO[k]) return TA_LOGO[k];
+  const c = document.createElement('canvas'); c.width = I.width; c.height = I.height; const x = c.getContext('2d'); x.drawImage(I, 0, 0);
+  try{ const d = x.getImageData(0, 0, c.width, c.height), p = d.data; for(let i = 0; i < p.length; i += 4){ const r = p[i], g = p[i + 1], b = p[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0, lum = (.3 * r + .59 * g + .11 * b) / 255;
+    if(lum < .42 && !(sat > .55 && mx > 150)){ p[i] = p[i + 1] = p[i + 2] = 255; } } x.putImageData(d, 0, 0); }catch(e){}
+  return (TA_LOGO[k] = c);
+}
+function taLogo(x, cx, top, maxW, maxH, modo, al){
+  const I = taLogoImg(modo);
+  if(I){ let w = maxW, h = w * I.height / I.width; if(h > maxH){ h = maxH; w = h * I.width / I.height; } const a = al === 'left' ? cx : cx - w / 2; x.drawImage(I, a, top + (maxH - h) / 2, w, h); return {w, h:maxH}; }
+  const s = maxH * .5, f = {s, w:800, h:1, i:1}, w1 = cw(x, 'Check', f), w2 = cw(x, 'Fit', f), a = al === 'left' ? cx : cx - (w1 + w2) / 2;
+  ct(x, 'Check', a, top + maxH * .68, {...f, c:modo === 'claro' ? '#FFFFFF' : '#14212B'}); ct(x, 'Fit', a + w1, top + maxH * .68, {...f, c:modo === 'claro' ? '#A3E635' : '#16A34A'}); return {w:w1 + w2, h:maxH};
+}
+/* estatísticas do treino na ordem das artes */
+function taStats(T){
+  const L = [['relogio', T.dur, 'de treino', 'Duração', T.durL], ['camadas', String(T.series), T.series === 1 ? 'série' : 'séries', 'Séries', String(T.series)], ['sil:🏋️', T.kg, 'levantados', 'Carga levantada', T.kg]];
+  if(T.kcal) L.push(['emo:🔥', fmt(T.kcal), 'kcal', 'Calorias', fmt(T.kcal) + ' kcal']);
+  return L;
+}
+/* contorno branco suave em volta da figurinha clara (como a arte enviada) */
+function taBrilho(L, r){ const m = r + 30, D = fgDilata(L, r, '#FFFFFF', m), F = fgCanvas(D.width, D.height), f = F.getContext('2d');
+  f.save(); f.shadowColor = 'rgba(0,0,0,.18)'; f.shadowBlur = 18; f.shadowOffsetY = 4; f.globalAlpha = .96; f.drawImage(D, 0, 0); f.restore(); f.drawImage(L, m, m); return F; }
+const taSombra = (x, b) => { x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = b || 14; x.shadowOffsetY = 2; };
+
+/* 1) Vertical clara (figurinha "Vertical" e adesivo "Completo") */
+function taVertical(T){
+  const C = taCores(), W = 1080, cv = fgCanvas(W, 1500), x = cv.getContext('2d'); let y = 10;
+  y += taLogo(x, W / 2, y, 560, 230, 'cor').h + 36;
+  // selo vermelho
+  { const t = 'Treino Concluído', s = 70, tw = cw(x, t, {s, w:800, h:1, i:1}), h = 120, w = tw + 200, a = (W - w) / 2;
+    x.save(); x.strokeStyle = C.ac; x.lineWidth = 3; x.beginPath(); x.moveTo(60, y + h * .72); x.quadraticCurveTo(80, y + h * .55, a - 10, y + h * .55); x.moveTo(W - 60, y + h * .72); x.quadraticCurveTo(W - 80, y + h * .55, a + w + 10, y + h * .55); x.stroke(); x.restore();
+    taPill(x, a, y, w, h, {fill:taGrad(x, a, y, h, C.ac, C.ac2), sombra:'rgba(0,0,0,.25)'}); taCheck(x, a + 66, y + h / 2, 46, '#FFFFFF', C.ac); ct(x, t, a + 130, y + h / 2 + 25, {s, w:800, h:1, i:1, c:'#FFFFFF'}); y += h + 40; }
+  // título
+  { let s = 78, L; for(; s >= 54; s -= 4){ L = cvLinhas(x, T.titulo, W - 120, {s, w:800, h:1}); if(L.length <= 2) break; } L.slice(0, 2).forEach(l => { ct(x, l, W / 2, y + s * .85, {s, w:800, h:1, i:1, c:'#2B2B2B', al:'center'}); y += s * 1.12; }); y += 30; }
+  // estatísticas
+  { const S_ = taStats(T), n = S_.length, cwid = (W - 40) / n; S_.forEach((st, i) => { const cx = 20 + cwid * i + cwid / 2;
+      if(i){ x.fillStyle = C.ac; x.fillRect(20 + cwid * i - 2, y + 30, 4, 170); }
+      taIc(x, st[0], cx, y + 55, 100, C.ac); const vs = st[0] === 'sil:🏋️' ? 52 : 64; ct(x, st[1], cx, y + 168, {s:Math.min(vs, 64), w:800, h:1, c:'#2B2B2B', al:'center', max:cwid - 10}); ct(x, st[2], cx, y + 212, {s:34, w:400, c:'#3A3A3A', al:'center'}); });
+    y += 250; }
+  // presença
+  { const t1 = T.pres, t2 = 'de presença', s1 = 76, s2 = 52, w1 = cw(x, t1, {s:s1, w:800, h:1, i:1}), w2 = cw(x, t2, {s:s2, w:600, h:1, i:1}), h = 140, w = 150 + w1 + 24 + w2 + 70, a = (W - w) / 2;
+    taPill(x, a, y, w, h, {fill:'#FFFFFF', stroke:C.ac, lw:5, sombra:'rgba(0,0,0,.12)'}); taIc(x, 'cal', a + 92, y + h / 2, 90, C.ac); ct(x, t1, a + 150, y + h / 2 + 27, {s:s1, w:800, h:1, i:1, c:C.ac}); ct(x, t2, a + 150 + w1 + 24, y + h / 2 + 20, {s:s2, w:600, h:1, i:1, c:'#2B2B2B'}); y += h + 40; }
+  if(T.kcal){ const t = 'Calorias estimadas', s = 38, tw = cw(x, t, {s, w:500, i:1}), a = (W - tw - 54) / 2; x.fillStyle = C.ac; x.fillRect(a - 150, y + 26, 120, 3); x.fillRect(a + tw + 84, y + 26, 120, 3); ct(x, '✦', a, y + 40, {s:44, w:700, c:C.ac}); ct(x, t, a + 54, y + 40, {s, w:500, i:1, c:'#3A3A3A'}); y += 70; }
+  return taBrilho(fgCortar(cv), 10);
+}
+/* 2) Lista com texto branco (figurinha "Lista") */
+function taLista(T){
+  const C = taCores(), W = 1080, cv = fgCanvas(W, 1700), x = cv.getContext('2d'), a = 60; let y = 20;
+  x.save(); taSombra(x, 16); y += taLogo(x, a, y, 520, 200, 'claro', 'left').h + 30; x.restore();
+  x.save(); taSombra(x); taCheck(x, a + 48, y + 48, 46, C.acV, '#FFFFFF'); ct(x, 'Treino Concluído', a + 118, y + 72, {s:76, w:800, h:1, c:'#FFFFFF'}); y += 130;
+  ct(x, T.titulo, a, y + 56, {s:56, w:700, h:1, c:'#FFFFFF', max:W - a - 40}); y += 92; x.restore();
+  x.fillStyle = C.acV; x.fillRect(a, y, 260, 6); y += 50;
+  const S_ = taStats(T).map(s => [s[0], s[3], s[4]]); S_.push(['cal', 'Presença', T.pres]);
+  const y0 = y; S_.forEach(st => { x.save(); taSombra(x, 10); taIc(x, st[0], a + 110, y + 70, 110, C.acV); ct(x, st[1], a + 200, y + 46, {s:38, w:500, c:'rgba(255,255,255,.9)'}); ct(x, st[2], a + 200, y + 118, {s:74, w:800, h:1, c:'#FFFFFF'}); x.restore(); y += 158; });
+  x.fillStyle = C.acV; x.fillRect(a, y0, 5, y - y0 - 20); y += 20;
+  if(T.kcal){ const t = 'Calorias estimadas', tw = cw(x, t, {s:40, w:600, i:1}), w = tw + 130, h = 82; x.save(); taSombra(x, 10); taPill(x, a, y, w, h, {stroke:C.acV, lw:4}); ct(x, '✦', a + 30, y + 56, {s:44, w:700, c:'#FFFFFF'}); ct(x, t, a + 84, y + 54, {s:40, w:600, i:1, c:'#FFFFFF'}); x.restore(); y += h + 20; }
+  return fgCortar(cv);
+}
+/* 3) Faixa clara de uma linha (figurinha "Faixa clara") */
+function taFaixaClara(T){
+  const C = taCores(), W = 2200, H = 340, cv = fgCanvas(W, H + 80), x = cv.getContext('2d'), b = 40;
+  const S_ = taStats(T); S_.push(['cal', T.pres, 'de presença']);
+  // medir
+  const lw = 420, cwS = S_.map(s => Math.max(cw(x, s[1], {s:76, w:800, h:1, i:1}), cw(x, s[2], {s:46})) + 40), ckW = cw(x, 'Concluído', {s:62, w:800, h:1}) + 60;
+  const tot = 60 + lw + 50 + ckW + cwS.reduce((t, v) => t + v + 50, 0) + 90, k = Math.min(1, (W - 20) / tot);
+  x.save(); x.translate((W - tot * k) / 2, 0); x.scale(k, 1);
+  taPill(x, 0, b, tot, H, {fill:'rgba(245,245,246,.96)', sombra:'rgba(0,0,0,.18)'});
+  let xx = 60; taLogo(x, xx, b + 60, lw, H - 120, 'cor', 'left'); xx += lw + 25;
+  const fio = () => { x.save(); x.strokeStyle = C.ac; x.lineWidth = 7; x.beginPath(); x.moveTo(xx + 14, b + 50); x.lineTo(xx - 6, b + H - 50); x.stroke(); x.restore(); xx += 50; };
+  fio(); { const cx = xx + ckW / 2; taCheck(x, cx, b + 95, 48, C.ac, '#FFFFFF'); ct(x, 'Treino', cx, b + 210, {s:62, w:800, h:1, c:'#111', al:'center'}); ct(x, 'Concluído', cx, b + 278, {s:62, w:800, h:1, c:'#111', al:'center'}); xx += ckW; }
+  S_.forEach((st, i) => { fio(); const cx = xx + cwS[i] / 2; taIc(x, st[0], cx, b + 95, 104, C.ac); ct(x, st[1], cx, b + 225, {s:76, w:800, h:1, i:1, c:'#111', al:'center'}); ct(x, st[2], cx, b + 285, {s:46, c:'#4B5563', al:'center'}); xx += cwS[i]; });
+  x.restore(); return fgCortar(cv);
+}
+/* 4) Faixa com texto branco em duas linhas (figurinha "Faixa") */
+function taFaixa(T){
+  const C = taCores(), x0 = fgCanvas(10, 10).getContext('2d');
+  const S_ = taStats(T).map(s => [s[0], s[1], s[2]]); S_.push(['cal', T.pres, 'de presença']);
+  const colW = S_.map(st => 190 + Math.max(cw(x0, st[1], {s:80, w:800, h:1, i:1}), cw(x0, st[2], {s:46, w:500, i:1})) + 40);
+  const tW = Math.max(cw(x0, 'Treino Concluído', {s:96, w:800, h:1, i:1}), cw(x0, T.titulo, {s:56, w:500, h:1, i:1})), pW = cw(x0, T.dataC, {s:56, w:500, i:1}) + 200;
+  const W = Math.max(40 + 520 + 130 + tW + 60 + pW + 60, 40 + colW.reduce((t, v) => t + v, 0) + 40), cv = fgCanvas(W, 700), x = cv.getContext('2d');
+  x.save(); taSombra(x, 16); taLogo(x, 40, 40, 480, 250, 'claro', 'left');
+  x.save(); x.shadowBlur = 0; x.strokeStyle = C.acV; x.lineWidth = 7; x.beginPath(); x.moveTo(600, 40); x.lineTo(570, 300); x.stroke(); x.restore();
+  taCheck(x, 690, 140, 62, C.acV, '#FFFFFF'); ct(x, 'Treino Concluído', 790, 170, {s:96, w:800, h:1, i:1, c:'#FFFFFF'}); ct(x, T.titulo, 790, 255, {s:56, w:500, h:1, i:1, c:'rgba(255,255,255,.95)'});
+  { const t = T.dataC, w = pW, h = 100, a = W - 60 - w; taPill(x, a, 100, w, h, {fill:taGrad(x, a, 100, h, C.acV, proMix(C.acV, '#000000', .25))}); taIc(x, 'cal', a + 76, 150, 64, '#FFFFFF'); ct(x, t, a + 136, 170, {s:56, w:500, i:1, c:'#FFFFFF'}); }
+  let a = 40; S_.forEach((st, i) => { if(i){ x.save(); x.shadowBlur = 0; x.strokeStyle = C.acV; x.lineWidth = 6; x.beginPath(); x.moveTo(a + 10, 360); x.lineTo(a - 10, 500); x.stroke(); x.restore(); }
+    taIc(x, st[0], a + 90, 430, 110, C.acV); ct(x, st[1], a + 170, 445, {s:80, w:800, h:1, i:1, c:'#FFFFFF'}); ct(x, st[2], a + 170, 500, {s:46, w:500, i:1, c:'rgba(255,255,255,.92)'}); a += colW[i]; });
+  x.restore(); return fgCortar(cv);
+}
+/* 5) Barra escura de vidro (adesivo "Barra" e foto) */
+function taBarra(T){
+  const C = taCores(), W = 2200, H = 260, cv = fgCanvas(W, H + 60), x = cv.getContext('2d'), b = 30;
+  const S_ = taStats(T).map(s => [s[0], s[1], s[2] === 'de treino' ? 'treino' : s[2]]); S_.push(['cal', T.pres, 'de presença']);
+  const cwS = S_.map(s => Math.max(cw(x, s[1], {s:66, w:800, h:1}), cw(x, s[2], {s:42, w:500})) + 30), lw = 400, selW = 420;
+  const tot = 50 + lw + cwS.reduce((t, v) => t + v + 44, 0) + 44 + selW + 40, k = Math.min(1, (W - 20) / tot);
+  x.save(); x.translate((W - tot * k) / 2, 0); x.scale(k, 1);
+  taPill(x, 0, b, tot, H, {fill:'rgba(28,28,30,.78)', sombra:'rgba(0,0,0,.4)'}); taPill(x, 0, b, tot, H, {stroke:'rgba(255,255,255,.22)', lw:2});
+  let xx = 50; taLogo(x, xx, b + 40, lw, H - 80, 'claro', 'left'); xx += lw;
+  const fio = () => { xx += 22; x.fillStyle = C.acV; x.fillRect(xx, b + 60, 5, H - 120); xx += 22; };
+  S_.forEach((st, i) => { fio(); const cx = xx + cwS[i] / 2; taIc(x, st[0], cx, b + 62, 74, C.acV); ct(x, st[1], cx, b + 168, {s:66, w:800, h:1, c:'#FFFFFF', al:'center'}); ct(x, st[2], cx, b + 218, {s:42, w:500, c:'rgba(255,255,255,.75)', al:'center'}); xx += cwS[i]; });
+  xx += 44; { const h = 120, a = xx, y0 = b + 34; taPill(x, a, y0, selW, h, {fill:taGrad(x, a, y0, h, C.acV, proMix(C.acV, '#000000', .3))}); taCheck(x, a + 66, y0 + h / 2, 40, 'rgba(0,0,0,0)', '#FFFFFF'); x.save(); x.strokeStyle = '#FFFFFF'; x.lineWidth = 5; x.beginPath(); x.arc(a + 66, y0 + h / 2, 40, 0, Math.PI * 2); x.stroke(); x.restore();
+    ct(x, 'TREINO', a + 125, y0 + 54, {s:44, w:800, h:1, i:1, c:'#FFFFFF'}); ct(x, 'CONCLUÍDO', a + 125, y0 + 100, {s:44, w:800, h:1, i:1, c:'#FFFFFF'});
+    if(T.kcal){ ct(x, '✦', a + 30, y0 + h + 52, {s:36, w:700, c:'#FFFFFF'}); ct(x, 'Calorias estimadas', a + 74, y0 + h + 50, {s:36, w:500, i:1, c:'#FFFFFF'}); } }
+  x.restore(); return fgCortar(cv);
+}
+/* 6) Cartão claro (story) */
+async function taCartaoClaro(T){
+  await postFonts(); const C = taCores(), W = 1080, H = 1920, cv = fgCanvas(W, H), x = cv.getContext('2d');
+  const bg = x.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#F4F4F5'); bg.addColorStop(1, '#E7E7EA'); x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  x.save(); x.fillStyle = taGrad(x, 0, 0, 400, C.ac, C.ac2); x.beginPath(); x.moveTo(0, 0); x.lineTo(300, 0); x.quadraticCurveTo(120, 90, 0, 330); x.closePath(); x.fill();
+  x.fillStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.moveTo(W, 0); x.lineTo(W - 120, 0); x.quadraticCurveTo(W - 60, 380, W, 520); x.closePath(); x.fill();
+  x.fillStyle = taGrad(x, 0, H - 300, 300, C.ac, C.ac2); x.beginPath(); x.moveTo(W, H); x.lineTo(W - 360, H); x.quadraticCurveTo(W - 120, H - 110, W, H - 300); x.closePath(); x.fill(); x.restore();
+  let y = 130; y += taLogo(x, W / 2, y, 620, 260, 'cor').h + 60;
+  { const h = 120, w = W - 200, a = 100; taPill(x, a, y, w, h, {fill:'rgba(255,255,255,.7)', stroke:C.ac, lw:4}); taCheck(x, a + 90, y + h / 2, 42, C.ac, '#FFFFFF'); { const f = {w:800, h:1, i:1}, t = 'TREINO  CONCLUÍDO'; let ss = 46, ls = 12; while((cw(x, t, {...f, s:ss}) + ls * t.length) > w - 200 && ss > 30){ ss -= 2; ls = Math.max(4, ls - 1); } ct(x, t, a + 160, y + h / 2 + ss * .36, {...f, s:ss, c:'#111', ls}); } y += h + 70; }
+  { const t = 190; taPill(x, 70, y, t, t, {fill:taGrad(x, 70, y, t, C.ac, C.ac2), r:44, sombra:'rgba(0,0,0,.2)'}); x.save(); const fl = FG.lime, fd = FG.dark; FG.lime = '#FFFFFF'; FG.dark = '#FFFFFF'; fgHalter(x, 70 + t / 2, y + t / 2, 150); FG.lime = fl; FG.dark = fd; x.restore();
+    x.fillStyle = C.ac; x.fillRect(300, y + 30, 5, t - 60);
+    let s = 70, L; for(; s >= 48; s -= 4){ L = cvLinhas(x, T.titulo, W - 380, {s, w:800, h:1}); if(L.length <= 2) break; } L = L.slice(0, 2);
+    const tt = L.length * s * 1.08 + (T.rot ? 60 : 0), ty = y + (t - tt) / 2; L.forEach((l, i) => ct(x, l, 340, ty + s * .85 + i * s * 1.08, {s, w:800, h:1, i:1, c:'#111'})); if(T.rot) ct(x, T.rot, 340, ty + L.length * s * 1.08 + 46, {s:46, w:500, i:1, c:'#6B7280'}); y += t + 70; }
+  { const S_ = taStats(T); if(S_.length < 4) S_.push(['cal', 'Presença', T.pres, 'Presença', T.pres]); const gw = (W - 140 - 30) / 2, gh = 230;
+    S_.slice(0, 4).forEach((st, i) => { const a = 70 + (i % 2) * (gw + 30), b = y + Math.floor(i / 2) * (gh + 30); taPill(x, a, b, gw, gh, {fill:'rgba(255,255,255,.85)', r:40, sombra:'rgba(0,0,0,.08)'}); taIc(x, st[0], a + 90, b + gh / 2 + 6, 104, C.ac); const mw = gw - 175 - 24, v = st[0] === 'relogio' ? T.dur : st[4]; ct(x, st[3], a + 168, b + 90, {s:taFit(x, st[3], 38, 26, mw, {w:500, i:1}), w:500, i:1, c:'#111'}); ct(x, v, a + 168, b + 166, {s:taFit(x, v, 66, 40, mw, {w:800, h:1, i:1}), w:800, h:1, i:1, c:'#111'}); });
+    y += 2 * gh + 30 + 60; }
+  { const h = 230, a = 70, w = W - 140; taPill(x, a, y, w, h, {fill:taGrad(x, a, y, h, C.ac, C.ac2), r:50, sombra:'rgba(0,0,0,.25)'}); taIc(x, 'cal', a + 120, y + h / 2, 120, '#FFFFFF'); x.fillStyle = 'rgba(255,255,255,.75)'; x.fillRect(a + 220, y + 50, 4, h - 100);
+    ct(x, 'Frequência', a + 260, y + 92, {s:44, w:500, i:1, c:'#FFFFFF'}); ct(x, T.pres + ' de presença', a + 260, y + 168, {s:66, w:800, h:1, i:1, c:'#FFFFFF', max:w - 300}); y += h + 60; }
+  ct(x, T.data + ' · ' + T.hora, W / 2, Math.min(y + 30, H - 120), {s:38, w:500, c:'#6B7280', al:'center'});
+  return cv;
+}
+/* 7) Cartão escuro (story) */
+let TA_KBG = null;
+async function taKbCinza(){ if(TA_KBG) return TA_KBG; const im = await kbLoad(); if(!im) return null; const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+  try{ const d = x.getImageData(0, 0, c.width, c.height), p = d.data; for(let i = 0; i < p.length; i += 4){ const v = (p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11) * .7; p[i] = p[i + 1] = p[i + 2] = v; } x.putImageData(d, 0, 0); }catch(e){} return (TA_KBG = c); }
+async function taCartaoEscuro(T){
+  await postFonts(); const C = taCores(), ac = C.acV, ac2 = proMix(ac, '#000000', .35), W = 1080, H = 1920, cv = fgCanvas(W, H), x = cv.getContext('2d');
+  const bg = x.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#16181D'); bg.addColorStop(1, '#0B0C0F'); x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  const kb = await taKbCinza(); if(kb){ x.save(); x.globalAlpha = .55; const s = 1.5; x.drawImage(kb, W - kb.width * s + 120, 260, kb.width * s, kb.height * s); x.globalAlpha = .45; x.drawImage(kb, W - kb.width * 1.2 + 200, H - kb.height * 1.2 + 80, kb.width * 1.2, kb.height * 1.2); x.restore();
+    const ov = x.createLinearGradient(0, 0, W, 0); ov.addColorStop(0, 'rgba(11,12,15,.92)'); ov.addColorStop(.6, 'rgba(11,12,15,.55)'); ov.addColorStop(1, 'rgba(11,12,15,.2)'); x.fillStyle = ov; x.fillRect(0, 0, W, H); }
+  x.save(); x.fillStyle = ac; x.beginPath(); x.moveTo(0, 0); x.lineTo(150, 0); x.lineTo(0, 330); x.closePath(); x.fill(); x.globalAlpha = .5; x.beginPath(); x.moveTo(190, 0); x.lineTo(240, 0); x.lineTo(30, 420); x.lineTo(0, 420); x.closePath(); x.fill(); x.restore();
+  x.save(); x.strokeStyle = ac; x.lineWidth = 8; x.beginPath(); x.moveTo(0, H - 50); x.quadraticCurveTo(W * .5, H - 110, W, H - 20); x.stroke(); x.restore();
+  let y = 70; y += taLogo(x, W / 2, y, 620, 250, 'claro').h + 30;
+  { const p = ['TREINO', 'NUTRIÇÃO', 'EVOLUÇÃO'], f = {s:30, w:600, ls:10}, ws = p.map(t => cw(x, t, f) + 10 * t.length), gap = 70, tot = ws.reduce((a, b) => a + b, 0) + gap * 2; let a = (W - tot) / 2;
+    p.forEach((t, i) => { ct(x, t, a, y + 30, {...f, c:'#FFFFFF'}); a += ws[i]; if(i < 2){ x.fillStyle = ac; x.beginPath(); x.arc(a + gap / 2, y + 20, 6, 0, Math.PI * 2); x.fill(); a += gap; } }); y += 90; }
+  { const h = 130, w = W - 240, a = 120; taPill(x, a, y, w, h, {fill:taGrad(x, a, y, h, ac, ac2), sombra:proRgb(ac) + ',.55)'}); taPill(x, a, y, w, h, {stroke:'rgba(255,255,255,.35)', lw:2}); taCheck(x, a + 86, y + h / 2, 44, '#FFFFFF', ac); { const ss = taFit(x, 'TREINO CONCLUÍDO', 66, 40, w - 190, {w:800, h:1, i:1}); ct(x, 'TREINO CONCLUÍDO', a + 150, y + h / 2 + ss * .36, {s:ss, w:800, h:1, i:1, c:'#FFFFFF'}); } y += h + 70; }
+  { const f = {s:42, w:500}, t1 = T.data, t2 = T.hora, w1 = cw(x, t1, f), w2 = cw(x, t2, f), tot = 70 + w1 + 70 + 70 + w2, a = (W - tot) / 2;
+    taIc(x, 'cal', a + 28, y + 2, 60, ac); ct(x, t1, a + 70, y + 16, {...f, c:'#FFFFFF'}); x.fillStyle = ac; x.fillRect(a + 70 + w1 + 32, y - 30, 3, 66); taIc(x, 'relogio', a + 70 + w1 + 70 + 30, y + 2, 60, ac); ct(x, t2, a + 70 + w1 + 70 + 70, y + 16, {...f, w:700, c:'#FFFFFF'}); y += 80; }
+  { const h = 230, a = 50, w = W - 100; taPill(x, a, y, w, h, {fill:'rgba(255,255,255,.06)', r:40}); taPill(x, a, y, w, h, {stroke:'rgba(255,255,255,.22)', lw:2, r:40});
+    const t = 150, ta = a + 46, tb = y + (h - t) / 2; taPill(x, ta, tb, t, t, {fill:taGrad(x, ta, tb, t, ac, ac2), r:36}); taIc(x, 'sil:💪', ta + t / 2, tb + t / 2, 130, '#FFFFFF');
+    x.fillStyle = ac; x.fillRect(ta + t + 34, y + 50, 4, h - 100);
+    let s = 70, L; for(; s >= 48; s -= 4){ L = cvLinhas(x, T.titulo, w - t - 160, {s, w:800, h:1}); if(L.length <= 2) break; } L = L.slice(0, 2);
+    const tt = L.length * s * 1.06 + (T.rot ? 56 : 0), ty = y + (h - tt) / 2; L.forEach((l, i) => ct(x, l, ta + t + 70, ty + s * .85 + i * s * 1.06, {s, w:800, h:1, i:1, c:'#FFFFFF'})); if(T.rot) ct(x, T.rot, ta + t + 74, ty + L.length * s * 1.06 + 44, {s:42, w:500, c:'rgba(255,255,255,.8)'}); y += h + 34; }
+  { const S_ = taStats(T); if(S_.length < 4) S_.push(['cal', T.pres, 'de presença']); const gw = (W - 100 - 24) / 2, gh = 156;
+    S_.slice(0, 4).forEach((st, i) => { const a = 50 + (i % 2) * (gw + 24), b = y + Math.floor(i / 2) * (gh + 22); taPill(x, a, b, gw, gh, {fill:'rgba(255,255,255,.05)', r:30}); taPill(x, a, b, gw, gh, {stroke:'rgba(255,255,255,.2)', lw:2, r:30});
+      taIc(x, st[0], a + 100, b + gh / 2, 100, ac); ct(x, st[1], a + 190, b + 82, {s:taFit(x, st[1], 62, 40, gw - 210, {w:800, h:1, i:1}), w:800, h:1, i:1, c:'#FFFFFF'}); ct(x, st[2] === 'kcal' ? 'gastas' : st[2], a + 190, b + 130, {s:38, w:500, c:'rgba(255,255,255,.8)'}); });
+    y += 2 * gh + 22 + 34; }
+  { const h = 124, a = 50, w = W - 100; taPill(x, a, y, w, h, {fill:'rgba(255,255,255,.05)', r:34}); taPill(x, a, y, w, h, {stroke:'rgba(255,255,255,.2)', lw:2, r:34});
+    const g = x.createLinearGradient(a + 200, 0, a + w - 80, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, ac); x.fillStyle = g; x.fillRect(a + 200, y + h - 22, w - 280, 6);
+    taIc(x, 'cal', a + 100, y + h / 2, 90, ac); ct(x, T.pres + ' de presença', a + 190, y + h / 2 + 20, {s:56, w:800, h:1, c:'#FFFFFF', max:w - 220}); y += h + 60; }
+  if(T.kcal){ ct(x, '✦  Calorias estimadas', W / 2, y + 10, {s:34, w:500, i:1, c:'rgba(255,255,255,.75)', al:'center'}); y += 50; }
+  { const livre = H - 90 - (y + 70); let fs = 64, L = cvLinhas(x, T.frase, W - 300, {s:fs, w:800, h:1}).slice(0, 2); while(L.length * fs * 1.22 + 30 > livre && fs > 40){ fs -= 4; L = cvLinhas(x, T.frase, W - 300, {s:fs, w:800, h:1}).slice(0, 2); }
+    const yq = y + 70 + fs + Math.max(0, (livre - L.length * fs * 1.22 - 30) / 2); ct(x, '“', 90, yq + fs * .6, {s:fs * 2.6, w:800, h:1, i:1, c:ac}); L.forEach((l, i) => ct(x, l, 190, yq + i * fs * 1.22, {s:fs, w:800, h:1, i:1, c:'#FFFFFF'}));
+    x.save(); x.strokeStyle = ac; x.lineWidth = 5; x.beginPath(); x.moveTo(240, yq + (L.length - 1) * fs * 1.22 + fs * .45); x.quadraticCurveTo(420, yq + (L.length - 1) * fs * 1.22 + fs * .25, 600, yq + (L.length - 1) * fs * 1.22 + fs * .4); x.stroke(); x.restore(); }
+  return cv;
+}
+/* com a foto: barra, lista ou faixa por cima */
+async function taFoto(T, url, pos){
+  await postFonts(); const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+  const W = 1080, H = 1920, cv = fgCanvas(W, H), x = cv.getContext('2d'), sc = Math.max(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * sc, h = im.naturalHeight * sc; x.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+  const esc = (A, maxW, maxH) => { const k = Math.min(maxW / A.width, maxH / A.height); return [A.width * k, A.height * k]; };
+  if(pos === 'topo'){ const A = taFaixa(T), [aw, ah] = esc(A, W - 60, 420), g = x.createLinearGradient(0, 0, 0, ah + 300); g.addColorStop(0, 'rgba(0,0,0,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, ah + 300); x.drawImage(A, (W - aw) / 2, 150, aw, ah); return cv; }
+  if(pos === 'rodape'){ const A = taLista(T), [aw, ah] = esc(A, W * .62, H * .55), g = x.createLinearGradient(0, H - ah - 360, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.72)'); x.fillStyle = g; x.fillRect(0, H - ah - 360, W, ah + 360); x.drawImage(A, 50, H - ah - 170, aw, ah); return cv; }
+  const A = taBarra(T), [aw, ah] = esc(A, W - 40, 300); x.drawImage(A, (W - aw) / 2, H - ah - 190, aw, ah); return cv;
+}
+async function taCartao(ref){ const T = taDados(ref); if(!T) throw new Error('sem treino'); if(PROX) await proImg(PROX); return (S.post && S.post.est === 'escuro') ? taCartaoEscuro(T) : taCartaoClaro(T); }
 
 /* ---------- Treino de musculação: ficha, modo treinar, descanso, recordes ---------- */
 const WD_LONG = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
@@ -7138,7 +7337,7 @@ document.addEventListener('click',e=>{
   if(/^ler/.test(a) && lerAct(a,b)) return;
   if(/^grp/.test(a) && grpAct(a,b)) return;
   if(a==='posttreinox'){ postAbrir(b.dataset.k, String(b.dataset.ini)); return; }
-  if(/^post(dia|treino|close|m|share|modo|copy|pos|fig)$/.test(a)){ postAct(a,b); return; }
+  if(/^post(dia|treino|close|m|share|modo|copy|pos|fig|est)$/.test(a)){ postAct(a,b); return; }
   if(/^prato(abre|fecha|modo|logo|lay|k|copy|share)$/.test(a)){ pratoAct(a,b); return; }
   if(/^mto(g|das)$/.test(a) && mealAct(a,b)) return;
   if(/^(cabre|ctroca|cextra)$/.test(a) && compactoAct(a,b)) return;
