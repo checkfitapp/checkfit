@@ -1,6 +1,6 @@
 # CheckFit — contexto do projeto (para continuar em outra conversa)
 
-Atualizado em 27/11/2026, versão 59 do app.
+Atualizado em 29/11/2026, versão 60 (em teste no teste.html; o index.html segue na 59).
 
 ## Quem sou e como trabalho
 - **Quem:** Alexandre (pt-BR). Uso iPhone e não sou programador. Respostas em português, diretas, com passo a passo quando eu precisar mexer em algo.
@@ -65,6 +65,14 @@ O CheckFit é um app (PWA) de checklist diário de saúde: plano alimentar, águ
   - Treino: `fgDadosTreino` (de `treinoPostDados`). Cardio/atividade: `fgDadosCardio` (de `cardioPostDados`, que agora aceita o `ini` ou `data|índice` para registros antigos sem id e calcula as kcal de atividades manuais pelo `trainK`; selo "CARDIO CONCLUÍDO" para aparelhos e "TREINO CONCLUÍDO" para esportes). Resumo do dia: `fgDadosDia` (consumidas, água, kcal de todos os treinos do dia, déficit = `c.saldo`, que precisa da taxa basal do Perfil; sem ela mostra refeições no plano).
   - O 📸 aparece em todas as atividades em Treinos e atividades (exceto musculação com ficha, que já abre no fim do treino). Atividades novas registradas à mão ganham `ini`.
   - "Postar meu dia" também aparece em Mais › Calorias do dia.
+- **Modo profissional (v60, só no teste.html por enquanto):** o cliente digita o código do profissional em Mais › Meu profissional (`MAIS_SEC.pro`, `proCard`, ações `pro*` em `proAct`) ou abre o link `?pro=CODIGO` (guardado em `cf-pro-conv`). Depois de aceitar o compartilhamento, grava `S.prof.pro = {cod, nome, tipo, desde, comp:1}`.
+  - Marca: `PROX` (config do profissional; cache em `cf-pro`). `proVerifica()` roda no começo de cada `render()` e só age depois que o perfil carregou (`S.profOk`). `proTema()` troca as variáveis de cor (`<style id="pro-tema">`, `data-pro` no html) e `proTopo()` troca o logo do topo.
+  - Figurinhas: `figuraPng` troca `FG.lime` pela cor `fig` do profissional, `fgLogo` desenha a logo dele (`fgLogoPro`), e as do resumo do dia ganham um selo com a logo embaixo (`proSelo`).
+  - Resumo para o profissional: `save()` chama `proAgenda()` (envia 15 s depois, por `proSync`) para `pros/{COD}/pacientes/{uid}`. Formato: `{nome, email, desde, at, meta:{kcal, agua, refeicoes}, peso:{ini, atual}, dias:{AAAA-MM-DD:{k, ok, n, ag, p, tm, tk, t[], ex}}}`, últimos 30 dias. Não vai diário, cartas, humor nem remédios. Desligar apaga esse documento.
+  - Relatórios e imagens: `icMarca` substitui "CheckFit" pela logo do profissional (quadro branco) nos cabeçalhos (relatório em imagem, story, bioimpedância, semana, jornada, `postFundo`); `proCores` troca `IC.navy/navy2/lime` (de `P.rel`) e `PDFC.accent`; o PDF mostra o nome e a logo dele (`proNomePdf`).
+  - Artes de compartilhar (cartão, adesivo completo e barra, figurinha faixa): `proTile` desenha a logo num quadro branco no lugar da marca; os verdes dessas artes vêm de `CVP` (paleta trocada por `proCoresArte` a partir de `P.rel`) e `CV.lime`.
+  - Profissionais de demonstração (fictícios) em `PRO_DEMO`: RMPERF (personal) e MDNUTRI (nutricionista), com imagens em `pros/IMG_0465.png` a `IMG_0468.png` (logo e marca de cada um). Os reais ficam em `pros/{COD}` {nome, tipo, titulo, marca, logo (dataURL), fundo, fig, claro{btn, btnInk, accent, accentSoft, brand, brand2}, escuro{…}, ativo}.
+  - Acesso do profissional: `proAcesso/{email}` {cods:[…]}. Painel separado em `painel-pro.html` (login do Firebase; `?demo=RMPERF` ou `?demo=MDNUTRI` mostra pacientes fictícios sem login).
 - **Refeições:** ficam encolhidas (`mealCard`, `mealHead`, `mealDaVez`, `mealAct`). A refeição da hora abre sozinha. "Marcar tudo" ou "Pulei" fecham e passam para a próxima.
 
 ## Dados no Firestore
@@ -73,6 +81,7 @@ O CheckFit é um app (PWA) de checklist diário de saúde: plano alimentar, águ
   - `config/plano`, `config/treino` (origem: prof, proprio ou ia);
   - `config/perfil`, `config/historico`, `config/alimentos`, `config/ajustes`;
   - `diario/*`.
+- `pros/{COD}` e `pros/{COD}/pacientes/{uid}`, `proAcesso/{email}`: modo profissional (v60).
 - `assinaturas/{uid}`: `ativoAte` ou `vitalicio`. A regra `ativo(uid)` libera a gravação.
 - `lembretes/{uid}`: tokens de notificação, preferências, refeições, remédios, fuso, descanso.
 - `iaUso/{uid}`: limite de 5 leituras de plano por dia (`dia`, `n`) e de 15 estimativas de refeição por dia (`estDia`, `estN`, tokens em `estTokE`/`estTokS`).
