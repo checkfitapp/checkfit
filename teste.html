@@ -6227,8 +6227,8 @@ function pratoDados(date, mid){
   const m = PLAN.find(x => x.id === mid); if(!m) return null;
   const r = (day(date).meals || {})[mid] || {}, c = mealCalc(m, r), ex = r.extras || [], nomes = [];
   if(!r.skip){ const oi = r.opt || 0, opt = m.options[oi] || m.options[0];
-    opt.items.forEach(it => { const ir = itemRec(r, oi, it.k); if(ir.on) nomes.push(String((it.ch[ir.c || 0] || it.ch[0])[0]).replace(/\s*\(.*?\)\s*/g, ' ').trim()); }); }
-  ex.forEach(e => nomes.push(String(e.n || '').replace(/\s*\(.*?\)\s*/g, ' ').trim()));
+    opt.items.forEach(it => { const ir = itemRec(r, oi, it.k); if(ir.on) nomes.push(String((it.ch[ir.c || 0] || it.ch[0])[0]).trim()); }); }
+  ex.forEach(e => nomes.push(String(e.n || '').trim()));
   const iaK = ex.filter(e => e.ia).reduce((a, e) => a + (+e.kcal || 0), 0);
   const selo = c.status === 'ok' ? '✓ No plano' : c.status === 'adj' ? 'Plano ajustado' : (c.status === 'extra' && c.planK > 0) ? 'Plano + extra' : '';
   return {nome:m.name, hora:/^\d{1,2}:\d{2}$/.test(m.time || '') ? m.time : '', itens:nomes.filter(Boolean), kcal:Math.round(c.kcal), ia:iaK > 0, soIA:iaK > 0 && !c.planK, selo};
@@ -6242,7 +6242,7 @@ function pratoContorno(I, w, h){
   x.globalCompositeOperation = 'destination-out'; x.drawImage(sil, pad, pad);
   o.pad = pad * 2 / k; return o;
 }
-function pratoItensTxt(L){ if(!L.length) return ''; if(L.length === 1) return L[0]; return L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1]; }
+function pratoItensTxt(L){ L = L.map(t => t.replace(/\s*\(.*?\)\s*/g, ' ').trim()).filter(Boolean); if(!L.length) return ''; if(L.length === 1) return L[0]; return L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1]; }
 /* logo: branca (marca d'água) ou colorida com sombra; sem profissional, "CheckFit" */
 function pratoLogo(x, a, b, maxW, maxH, modo){
   const P = PROX, I = P && (P._imgL || P._img);
@@ -6286,21 +6286,69 @@ function pratoBloco(x, dir, topo, fim, modo){
   x.save(); x.fillStyle = 'rgba(255,255,255,.55)'; x.fillRect(dir - w - 34, topo + alt * .12, 2.5, alt * .76); x.restore();
   pratoLogo(x, dir, y, w, h, modo);
 }
+/* ---------- faixa de uma linha: logo | 🍴 refeição (itens) | 🔥 kcal | ✨/✓ selo | 🕐 hora ---------- */
+function pratoCores(){ const P = PROX; return {txt:'#FFFFFF', fio:P ? (P.fig || (P.rel && P.rel.lime) || '#FFFFFF') : '#A3E635', ok:'#22C55E'}; }
+/* versão da logo para a foto: contorno branco, branca ou colorida */
+function pratoLogoImg(I, w, h, modo){ if(modo === 'cor') return {c:I, pad:0}; if(modo === 'contorno'){ const C = pratoContorno(I, w, h); return {c:C, pad:C.pad}; } const t = document.createElement('canvas'); t.width = Math.ceil(w * 2); t.height = Math.ceil(h * 2); const x = t.getContext('2d'); x.drawImage(I, 0, 0, t.width, t.height); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, t.width, t.height); return {c:t, pad:0}; }
+function pratoIcGarfo(x, cx, cy, s, cor){ x.save(); x.strokeStyle = cor; x.lineWidth = s * .09; x.lineCap = 'round'; const h = s * .5;
+  [-.32, -.2, -.08].forEach(d => { x.beginPath(); x.moveTo(cx + d * s, cy - h); x.lineTo(cx + d * s, cy - h * .25); x.stroke(); });
+  x.beginPath(); x.moveTo(cx - .32 * s, cy - h * .25); x.quadraticCurveTo(cx - .2 * s, cy, cx - .08 * s, cy - h * .25); x.stroke(); x.beginPath(); x.moveTo(cx - .2 * s, cy - h * .1); x.lineTo(cx - .2 * s, cy + h); x.stroke();
+  x.beginPath(); x.moveTo(cx + .22 * s, cy + h); x.lineTo(cx + .22 * s, cy - h); x.quadraticCurveTo(cx + .4 * s, cy - h * .5, cx + .36 * s, cy + h * .05); x.lineTo(cx + .22 * s, cy + h * .05); x.stroke(); x.restore(); }
+function pratoIcRelogio(x, cx, cy, s, cor){ x.save(); x.strokeStyle = cor; x.lineWidth = s * .09; x.lineCap = 'round'; x.beginPath(); x.arc(cx, cy, s * .42, 0, Math.PI * 2); x.stroke(); x.beginPath(); x.moveTo(cx, cy - s * .24); x.lineTo(cx, cy); x.lineTo(cx + s * .17, cy + s * .1); x.stroke(); x.restore(); }
+function pratoIcCheck(x, cx, cy, s, cor){ x.save(); x.fillStyle = cor; x.beginPath(); x.arc(cx, cy, s * .42, 0, Math.PI * 2); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = s * .1; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(cx - s * .18, cy); x.lineTo(cx - s * .04, cy + s * .14); x.lineTo(cx + s * .2, cy - s * .14); x.stroke(); x.restore(); }
+const pratoMin = s => s.charAt(0).toLowerCase() + s.slice(1);
+/* monta os pedaços da faixa no tamanho s; devolve a largura total e uma função que desenha */
+function pratoPecas(x, D, o, s, maxW, curto){
+  const C = pratoCores(), P = PROX, I = P && (P._imgL || P._img), F = (w, sz, it) => (it ? 'italic ' : '') + w + ' ' + sz + 'px ' + CV.B, FD = (w, sz) => w + ' ' + sz + 'px ' + CV.D;
+  const mw = (t, f) => { x.font = f; return x.measureText(t).width; };
+  const gap = s * .55, fio = 3, P_ = [];
+  // logo
+  const lh = s * 2.4; let lw;
+  if(I){ lw = Math.min(lh * I.width / I.height, s * 6); const ih = lw * I.height / I.width, L = pratoLogoImg(I, lw, ih, o.logo || 'contorno'); P_.push({w:lw, d:(a, cy) => x.drawImage(L.c, a - L.pad / 2, cy - ih / 2 - L.pad / 2, lw + L.pad, ih + L.pad)}); }
+  else { const w1 = mw('Check', 'italic 800 ' + s * 1.05 + 'px ' + CV.D), w2 = mw('Fit', 'italic 800 ' + s * 1.05 + 'px ' + CV.D); lw = w1 + w2; P_.push({w:lw, d:(a, cy) => { x.font = 'italic 800 ' + s * 1.05 + 'px ' + CV.D; x.fillStyle = C.txt; x.fillText('Check', a, cy + s * .38); x.fillStyle = o.logo === 'cor' ? '#A3E635' : '#FFFFFF'; x.fillText('Fit', a + w1, cy + s * .38); }}); }
+  // calorias, selo e hora (tamanho fixo)
+  const fixos = [];
+  if(o.kcal && D.kcal > 0){ const kt = (D.soIA ? '~' : '') + D.kcal.toLocaleString('pt-BR') + ' kcal', f = FD(800, s * 1.15), w = s * 1.2 + mw(kt, f);
+    fixos.push({w, d:(a, cy) => { x.font = s * .9 + 'px serif'; x.fillText('🔥', a, cy + s * .32); x.font = f; x.fillStyle = C.txt; x.fillText(kt, a + s * 1.2, cy + s * .4); }}); }
+  const tag = D.soIA ? 'Estimativa por IA' : D.selo ? D.selo.replace('✓ ', '') + (D.ia ? ' · IA' : '') : D.ia ? 'Estimativa por IA' : '';
+  if(tag){ const ia = D.soIA || (!D.selo && D.ia), tt = curto ? (ia ? 'IA' : tag.split(' ')[0] === 'No' ? 'No plano' : tag) : tag, f = F(500, s * .95, 1), w = s * 1.2 + mw(tt, f);
+    fixos.push({w, d:(a, cy) => { if(ia){ x.font = s * .85 + 'px serif'; x.fillText('✨', a, cy + s * .3); } else pratoIcCheck(x, a + s * .4, cy, s * .95, C.ok); x.font = f; x.fillStyle = C.txt; x.fillText(tt, a + s * 1.2, cy + s * .34); }}); }
+  if(D.hora){ const f = FD(800, s * .95), w = s * 1.2 + mw(D.hora, f); fixos.push({w, d:(a, cy) => { pratoIcRelogio(x, a + s * .4, cy, s * .9, C.txt); x.font = f; x.fillStyle = C.txt; x.fillText(D.hora, a + s * 1.2, cy + s * .34); }}); }
+  // refeição (itens): ocupa o espaço que sobrar
+  const nPecas = 2 + fixos.length, fixW = lw + fixos.reduce((t, p) => t + p.w, 0) + (nPecas - 1) * (gap * 2 + fio);
+  const livre = maxW - fixW - s * 1.2;
+  const um = D.itens.length === 1, mm = um ? D.itens[0].match(/^(.*?)\s*\((.*)\)\s*$/) : null, nome = um ? (mm ? mm[1] : D.itens[0]) : D.nome, par = um ? (mm ? mm[2] : '') : pratoItensTxt(D.itens.map(pratoMin)), fN = FD(800, s * 1.05), fP = F(400, s * .85);
+  let tN = nome, tP = par ? ' (' + par + ')' : '';
+  const cabe = () => mw(tN, fN) + (tP ? mw(tP, fP) : 0) <= livre, inteiro = cabe();
+  if(!cabe() && tP){ let b = par; while(b.length > 3 && !cabe()){ b = b.slice(0, -1).replace(/[\s,]+$/, ''); tP = ' (' + b + '…)'; } if(!cabe()) tP = ''; }
+  while(!cabe() && tN.length > 3) tN = tN.slice(0, -2).trim() + '…';
+  const nW = s * 1.2 + mw(tN, fN) + (tP ? mw(tP, fP) : 0);
+  const pecas = [P_[0], {w:nW, d:(a, cy) => { pratoIcGarfo(x, a + s * .38, cy, s * .95, C.txt); x.font = fN; x.fillStyle = C.txt; x.fillText(tN, a + s * 1.2, cy + s * .38); if(tP){ const w0 = mw(tN, fN); x.font = fP; x.fillStyle = C.txt; x.fillText(tP, a + s * 1.2 + w0, cy + s * .32); } }}].concat(fixos);
+  const total = pecas.reduce((t, p) => t + p.w, 0) + (pecas.length - 1) * (gap * 2 + fio);
+  return {total, ok:livre >= s * 4.5, inteiro, lh, desenha:(a, cy) => { let xx = a; x.save(); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = s * .55; x.shadowOffsetY = 1.5;
+    pecas.forEach((p, i) => { if(i){ xx += gap; x.fillStyle = C.fio; x.fillRect(xx, cy - s * .62, fio, s * 1.24); xx += fio + gap; } p.d(xx, cy); xx += p.w; }); x.restore(); }};
+}
+function pratoFaixa(x, D, o, maxW){
+  /* primeiro tenta caber tudo sem cortar (diminuindo a letra e depois encurtando o selo); se não der, corta o fim da descrição */
+  for(const curto of [false, true]) for(let s = 30; s >= 22; s -= 2){ const p = pratoPecas(x, D, o, s, maxW - s * 1.6, curto); if(p.inteiro) return {...p, s}; }
+  for(let s = 26; s >= 22; s -= 2){ const p = pratoPecas(x, D, o, s, maxW - s * 1.6, true); if(p.ok) return {...p, s}; }
+  return {...pratoPecas(x, D, o, 22, maxW - 36, true), s:22};
+}
 async function pratoPng(D, foto, o){
   await postFonts(); if(PROX) await proImg(PROX);
   if(o.modo === 'fig'){
-    const W = 1080, tmp = fgCanvas(W, 700), x = tmp.getContext('2d'), base = 560, fim = base + (o.kcal && D.ia && D.selo ? 60 : 16);
-    const topo = pratoTexto(x, D, 40, base, W - 380, {kcal:o.kcal, sK:84, sI:40, sN:34, fig:1});
-    pratoBloco(x, W - 40, topo, fim, o.logo); return fgCortar(tmp);
+    const W = 1080, tmp = fgCanvas(W, 300), x = tmp.getContext('2d'), F = pratoFaixa(x, D, o, W - 40), bh = F.lh + F.s * 1.1, bw = F.total + F.s * 1.6, a = (W - bw) / 2, b = 100;
+    F.desenha(a + F.s * .8, b + bh / 2); return fgCortar(tmp);
   }
   const W = 1080, H = 1920, cv = fgCanvas(W, H), x = cv.getContext('2d');
   const img = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = foto; });
   x.fillStyle = '#111'; x.fillRect(0, 0, W, H);
-  if(img){ const k = Math.max(W / img.width, H / img.height), iw = img.width * k, ih = img.height * k; x.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih); }
-  const g = x.createLinearGradient(0, H - 760, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.55, 'rgba(0,0,0,.35)'); g.addColorStop(1, 'rgba(0,0,0,.72)'); x.fillStyle = g; x.fillRect(0, H - 760, W, 760);
-  const base = H - 150, fim = base + (o.kcal && D.ia && D.selo ? 56 : 14);
-  const topo = pratoTexto(x, D, 64, base, W - 128 - 300, {kcal:o.kcal, sK:78, sI:38, sN:32});
-  pratoBloco(x, W - 60, topo, fim, o.logo);
+  const pinta = () => { if(img){ const k = Math.max(W / img.width, H / img.height), iw = img.width * k, ih = img.height * k; x.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih); } };
+  pinta();
+  const F = pratoFaixa(x, D, o, W - 60), bh = F.lh + F.s * 1.1, bw = Math.min(W - 60, F.total + F.s * 1.6), a = (W - bw) / 2, b = H - 210 - bh;
+  // faixa clara com fundo desfocado (vidro)
+  const g = x.createLinearGradient(0, b - 260, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.6, 'rgba(0,0,0,.32)'); g.addColorStop(1, 'rgba(0,0,0,.5)'); x.fillStyle = g; x.fillRect(0, b - 260, W, H - b + 260);
+  F.desenha(a + F.s * .8, b + bh / 2);
   return cv;
 }
 async function pratoGerar(){
