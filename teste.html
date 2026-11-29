@@ -6310,8 +6310,8 @@ function pratoPecas(x, D, o, s, maxW, curto){
   const fixos = [];
   if(o.kcal && D.kcal > 0){ const kt = (D.soIA ? '~' : '') + D.kcal.toLocaleString('pt-BR') + ' kcal', f = FD(800, s * 1.15), w = s * 1.2 + mw(kt, f);
     fixos.push({w, d:(a, cy) => { x.font = s * .9 + 'px serif'; x.fillText('🔥', a, cy + s * .32); x.font = f; x.fillStyle = C.txt; x.fillText(kt, a + s * 1.2, cy + s * .4); }}); }
-  const tag = D.soIA ? 'Estimativa por IA' : D.selo ? D.selo.replace('✓ ', '') + (D.ia ? ' · IA' : '') : D.ia ? 'Estimativa por IA' : '';
-  if(tag){ const ia = D.soIA || (!D.selo && D.ia), tt = curto ? (ia ? 'IA' : tag.split(' ')[0] === 'No' ? 'No plano' : tag) : tag, f = F(500, s * .95, 1), w = s * 1.2 + mw(tt, f);
+  const tag = D.ia ? 'Estimativa por IA' : D.selo ? D.selo.replace('✓ ', '') : '';
+  if(tag){ const ia = D.ia, tt = tag, f = F(500, s * .95, 1), w = s * 1.2 + mw(tt, f);
     fixos.push({w, d:(a, cy) => { if(ia){ x.font = s * .85 + 'px serif'; x.fillText('✨', a, cy + s * .3); } else pratoIcCheck(x, a + s * .4, cy, s * .95, C.ok); x.font = f; x.fillStyle = C.txt; x.fillText(tt, a + s * 1.2, cy + s * .34); }}); }
   if(D.hora){ const f = FD(800, s * .95), w = s * 1.2 + mw(D.hora, f); fixos.push({w, d:(a, cy) => { pratoIcRelogio(x, a + s * .4, cy, s * .9, C.txt); x.font = f; x.fillStyle = C.txt; x.fillText(D.hora, a + s * 1.2, cy + s * .34); }}); }
   // refeição (itens): ocupa o espaço que sobrar
@@ -6334,8 +6334,41 @@ function pratoFaixa(x, D, o, maxW){
   for(let s = 26; s >= 22; s -= 2){ const p = pratoPecas(x, D, o, s, maxW - s * 1.6, true); if(p.ok) return {...p, s}; }
   return {...pratoPecas(x, D, o, 22, maxW - 36, true), s:22};
 }
+/* ---------- versão vertical (empilhada no centro): logo, refeição e hora, prato, kcal, estimativa ---------- */
+function pratoVertical(x, D, o, W, claro){
+  const P = PROX, c = P && P.claro, txt = claro ? (c ? c.brand : '#0B2E3D') : '#FFFFFF', ac = claro ? (c ? c.btn : '#16A34A') : (P ? (P.fig || '#FFFFFF') : '#A3E635');
+  const I = P && (P._imgL || P._img), FD = (w, sz) => w + ' ' + sz + 'px ' + CV.D, FB = (w, sz, it) => (it ? 'italic ' : '') + w + ' ' + sz + 'px ' + CV.B;
+  const mw = (t, f) => { x.font = f; return x.measureText(t).width; }, cx = W / 2, L = [];
+  const sombra = () => { if(!claro){ x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 14; x.shadowOffsetY = 2; } };
+  const pilula = (a, b, w, h, cor, lw, fundo) => { x.save(); if(fundo){ x.fillStyle = fundo; icRR(x, a, b, w, h, h / 2); x.fill(); } x.lineWidth = lw; x.strokeStyle = cor; icRR(x, a + lw / 2, b + lw / 2, w - lw, h - lw, (h - lw) / 2); x.stroke(); x.restore(); };
+  // logo
+  if(I){ const lh = 170, lw = Math.min(lh * I.width / I.height, 440), ih = lw * I.height / I.width, Lg = pratoLogoImg(I, lw, ih, claro ? 'cor' : (o.logo || 'contorno'));
+    L.push({h:ih + 34, d:y => { x.save(); if(!claro){ x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 12; } x.drawImage(Lg.c, cx - lw / 2 - Lg.pad / 2, y - Lg.pad / 2, lw + Lg.pad, ih + Lg.pad); x.restore(); }}); }
+  else L.push({h:96, d:y => { x.save(); sombra(); const f = 'italic 800 64px ' + CV.D, w1 = mw('Check', f), w2 = mw('Fit', f); x.font = f; x.textAlign = 'left'; x.fillStyle = txt; x.fillText('Check', cx - (w1 + w2) / 2, y + 62); x.fillStyle = claro ? '#16A34A' : '#A3E635'; x.fillText('Fit', cx - (w1 + w2) / 2 + w1, y + 62); x.restore(); }});
+  // refeição • hora
+  { const f1 = FD(800, 36), f2 = FD(700, 32), t2 = D.hora ? '  •  ' + D.hora : '', w = 52 + mw(D.nome, f1) + (t2 ? mw(t2, f2) : 0) + 70, h = 78;
+    L.push({h:h + 30, d:y => { x.save(); sombra(); pilula(cx - w / 2, y, w, h, claro ? txt : '#FFFFFF', 2.5); let xx = cx - w / 2 + 36; pratoIcRelogio(x, xx + 20, y + h / 2, 40, claro ? txt : '#FFFFFF'); xx += 54; x.textAlign = 'left'; x.font = f1; x.fillStyle = txt; x.fillText(D.nome, xx, y + h / 2 + 12); if(t2){ x.font = f2; x.fillText(t2, xx + mw(D.nome, f1), y + h / 2 + 11); } x.restore(); }}); }
+  // prato e descrição
+  const um = D.itens.length === 1, mm = um ? D.itens[0].match(/^(.*?)\s*\((.*)\)\s*$/) : null;
+  let tit = um ? (mm ? mm[1] : D.itens[0]) : pratoItensTxt(D.itens.map((t, i) => i ? pratoMin(t) : t)), desc = um && mm ? '(' + mm[2] + ')' : '';
+  if(tit){ let sz = 76, TL; for(; sz >= 50; sz -= 4){ x.font = FD(800, sz); TL = cvLinhas(x, tit, W - 240, {s:sz, w:800, h:1}); if(TL.length <= 2) break; } TL = TL.slice(0, 2);
+    const hT = TL.length * sz * 1.12;
+    L.push({h:hT + 10, d:y => { x.save(); sombra(); x.font = FD(800, sz); x.fillStyle = txt; TL.forEach((l, i) => { const lw = mw(l, FD(800, sz)), ic = i === 0 ? sz * .95 : 0, a = cx - (lw + ic) / 2; if(i === 0) pratoIcGarfo(x, a + sz * .36, y + sz * .62, sz * .95, txt); x.font = FD(800, sz); x.fillStyle = txt; x.textAlign = 'left'; x.fillText(l, a + ic, y + sz * .95 + i * sz * 1.12); }); x.restore(); }}); }
+  if(desc){ x.font = FB(400, 38); let DL = cvLinhas(x, desc, W - 160, {s:38}); DL = DL.slice(0, 2);
+    L.push({h:DL.length * 48 + 18, d:y => { x.save(); sombra(); x.font = FB(400, 38); x.fillStyle = txt; x.textAlign = 'center'; DL.forEach((l, i) => x.fillText(l, cx, y + 38 + i * 48)); x.restore(); }}); }
+  // calorias
+  if(o.kcal && D.kcal > 0){ const kt = (D.ia ? '~' : '') + D.kcal.toLocaleString('pt-BR') + ' kcal', f = FD(800, 84), w = 120 + mw(kt, f) + 90, h = 132;
+    L.push({h:h + 26, d:y => { x.save(); sombra(); pilula(cx - w / 2, y + 8, w, h, ac, 5, claro ? 'rgba(255,255,255,.55)' : null); x.font = '70px serif'; x.textAlign = 'left'; x.fillText('🔥', cx - w / 2 + 50, y + 8 + h / 2 + 25); x.font = f; x.fillStyle = txt; x.fillText(kt, cx - w / 2 + 145, y + 8 + h / 2 + 30); x.restore(); }}); }
+  // selos: estimativa por IA (sempre por extenso) e/ou No plano
+  const sel = []; if(D.ia) sel.push(['ia', 'Estimativa por IA']); if(D.selo) sel.push(['ok', D.selo.replace('✓ ', '')]);
+  if(sel.length){ const f = FB(500, 36, 1), h = 70, ws = sel.map(t => 76 + mw(t[1], f) + 40), gapS = 18, tot = ws.reduce((t, w) => t + w, 0) + gapS * (ws.length - 1);
+    L.push({h:h + 10, d:y => { x.save(); sombra(); let xx = cx - tot / 2; sel.forEach((t, i) => { pilula(xx, y + 6, ws[i], h, claro ? txt : '#FFFFFF', 2); if(t[0] === 'ia'){ x.font = '38px serif'; x.textAlign = 'left'; x.fillText('✨', xx + 22, y + 6 + h / 2 + 13); } else pratoIcCheck(x, xx + 42, y + 6 + h / 2, 38, claro ? '#15803D' : '#22C55E'); x.font = f; x.fillStyle = txt; x.textAlign = 'left'; x.fillText(t[1], xx + 78, y + 6 + h / 2 + 12); xx += ws[i] + gapS; }); x.restore(); }}); }
+  const h = L.reduce((t, r) => t + r.h, 0);
+  return {h, desenha:y => { L.forEach(r => { r.d(y); y += r.h; }); }};
+}
 async function pratoPng(D, foto, o){
   await postFonts(); if(PROX) await proImg(PROX);
+  if(o.vert && o.modo === 'fig'){ const W = 1080, tmp = fgCanvas(W, 1400), x = tmp.getContext('2d'), V = pratoVertical(x, D, o, W, false); V.desenha(40); return fgCortar(tmp); }
   if(o.modo === 'fig'){
     const W = 1080, tmp = fgCanvas(W, 300), x = tmp.getContext('2d'), F = pratoFaixa(x, D, o, W - 40), bh = F.lh + F.s * 1.1, bw = F.total + F.s * 1.6, a = (W - bw) / 2, b = 100;
     F.desenha(a + F.s * .8, b + bh / 2); return fgCortar(tmp);
@@ -6345,6 +6378,9 @@ async function pratoPng(D, foto, o){
   x.fillStyle = '#111'; x.fillRect(0, 0, W, H);
   const pinta = () => { if(img){ const k = Math.max(W / img.width, H / img.height), iw = img.width * k, ih = img.height * k; x.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih); } };
   pinta();
+  if(o.vert){ const V = pratoVertical(x, D, o, W, true), y0 = H - 140 - V.h, top = y0 - 380, g = x.createLinearGradient(0, top, 0, H);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(Math.min(.9, 500 / (H - top)), 'rgba(255,255,255,.93)'); g.addColorStop(1, 'rgba(255,255,255,.95)'); x.fillStyle = g; x.fillRect(0, top, W, H - top);
+    V.desenha(y0); return cv; }
   const F = pratoFaixa(x, D, o, W - 60), bh = F.lh + F.s * 1.1, bw = Math.min(W - 60, F.total + F.s * 1.6), a = (W - bw) / 2, b = H - 210 - bh;
   // faixa clara com fundo desfocado (vidro)
   const g = x.createLinearGradient(0, b - 260, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.6, 'rgba(0,0,0,.32)'); g.addColorStop(1, 'rgba(0,0,0,.5)'); x.fillStyle = g; x.fillRect(0, b - 260, W, H - b + 260);
@@ -6355,7 +6391,7 @@ async function pratoGerar(){
   const P = S.prato; if(!P) return; const D = pratoDados(P.date, P.mid); if(!D){ S.prato = null; render(); return; }
   if(P.modo === 'story' && !P.foto){ P.loading = false; P.url = null; render(); return; }
   P.loading = true; P.erro = false; render();
-  try{ const cv = await pratoPng(D, P.foto, {modo:P.modo, kcal:P.kcal, logo:P.logo}); const blob = await cvBlob(cv), nome = 'Prato-' + slug(D.nome) + (P.modo === 'fig' ? '-figurinha' : '') + '.png';
+  try{ const cv = await pratoPng(D, P.foto, {modo:P.modo, kcal:P.kcal, logo:P.logo, vert:P.lay !== 'horiz'}); const blob = await cvBlob(cv), nome = 'Prato-' + slug(D.nome) + (P.modo === 'fig' ? '-figurinha' : '') + '.png';
     let file = null; try{ file = new File([blob], nome, {type:'image/png'}); }catch(e){}
     if(S.prato !== P) return; if(P.url) try{ URL.revokeObjectURL(P.url); }catch(e){}
     Object.assign(P, {loading:false, blob, url:URL.createObjectURL(blob), nome, file, share:!!(file && navigator.canShare && navigator.canShare({files:[file]}))}); }
@@ -6374,16 +6410,18 @@ function pratoSheet(){
     <div class="opts" style="padding:0 0 8px" role="group" aria-label="Formato">${ch('pratomodo', 'story', P.modo, 'Com a foto')}${ch('pratomodo', 'fig', P.modo, 'Figurinha sem fundo')}</div>
     <p class="tip" style="margin:0 0 8px">${P.modo === 'fig' ? 'Só o texto e a logo, sem fundo. Toque em <b>Copiar figurinha</b>, abra os Stories, escolha a foto do prato e toque em <b>Colar</b>.' : 'Tire a foto do prato ou escolha da galeria. A foto não sai do seu celular.'}</p>
     ${P.modo === 'story' ? `<label class="${P.foto ? 'ghost' : 'primary'} relbtnl" for="pp-foto" style="display:flex;justify-content:center;margin-bottom:8px">📷 ${P.foto ? 'Trocar foto' : 'Escolher ou tirar foto'}</label><input type="file" id="pp-foto" accept="image/*" hidden>` : ''}
+    <div class="opts" style="padding:0 0 8px" role="group" aria-label="Layout"><span class="sub" style="align-self:center">Layout:</span>${ch('pratolay', 'vert', P.lay, 'Vertical')}${ch('pratolay', 'horiz', P.lay, 'Uma linha')}</div>
     <label class="prep" for="pp-k" style="margin:0 0 8px"><input type="checkbox" id="pp-k" data-act="pratok" ${P.kcal ? 'checked' : ''}> <span>Mostrar calorias</span></label>
     <div class="opts" style="padding:0 0 8px" role="group" aria-label="Logo"><span class="sub" style="align-self:center">Logo:</span>${ch('pratologo', 'contorno', P.logo, 'Contorno')}${ch('pratologo', 'branca', P.logo, 'Branca')}${ch('pratologo', 'cor', P.logo, 'Colorida')}</div>
     ${prev}</div>`;
 }
 function pratoAct(a, b){
-  if(a === 'pratoabre'){ const pref = S.prof.pratoPref || {}; S.prato = {date:b.dataset.d, mid:b.dataset.m, modo:pref.modo || 'story', kcal:pref.kcal !== false, logo:pref.logo || 'contorno', foto:null}; pratoGerar(); return true; }
+  if(a === 'pratoabre'){ const pref = S.prof.pratoPref || {}; S.prato = {date:b.dataset.d, mid:b.dataset.m, modo:pref.modo || 'story', kcal:pref.kcal !== false, logo:pref.logo || 'contorno', lay:pref.lay || 'vert', foto:null}; pratoGerar(); return true; }
   const P = S.prato; if(!P) return true;
-  const guarda = () => { S.prof.pratoPref = {modo:P.modo, kcal:P.kcal, logo:P.logo}; saveProf(); };
+  const guarda = () => { S.prof.pratoPref = {modo:P.modo, kcal:P.kcal, logo:P.logo, lay:P.lay}; saveProf(); };
   if(a === 'pratofecha'){ if(P.foto) try{ URL.revokeObjectURL(P.foto); }catch(e){} S.prato = null; render(); return true; }
   if(a === 'pratomodo'){ P.modo = b.dataset.v; guarda(); pratoGerar(); return true; }
+  if(a === 'pratolay'){ P.lay = b.dataset.v; guarda(); pratoGerar(); return true; }
   if(a === 'pratologo'){ P.logo = b.dataset.v; guarda(); pratoGerar(); return true; }
   if(a === 'pratok'){ P.kcal = !!b.checked; guarda(); pratoGerar(); return true; }
   if(a === 'pratocopy'){ if(P.blob){ try{ navigator.clipboard.write([new ClipboardItem({'image/png':P.blob})]).then(() => toast('Figurinha copiada! Agora abra os Stories e cole.')).catch(() => toast('Não consegui copiar. Use Salvar ou enviar.')); }catch(e){ toast('Não consegui copiar. Use Salvar ou enviar.'); } } return true; }
@@ -7101,7 +7139,7 @@ document.addEventListener('click',e=>{
   if(/^grp/.test(a) && grpAct(a,b)) return;
   if(a==='posttreinox'){ postAbrir(b.dataset.k, String(b.dataset.ini)); return; }
   if(/^post(dia|treino|close|m|share|modo|copy|pos|fig)$/.test(a)){ postAct(a,b); return; }
-  if(/^prato(abre|fecha|modo|logo|k|copy|share)$/.test(a)){ pratoAct(a,b); return; }
+  if(/^prato(abre|fecha|modo|logo|lay|k|copy|share)$/.test(a)){ pratoAct(a,b); return; }
   if(/^mto(g|das)$/.test(a) && mealAct(a,b)) return;
   if(/^(cabre|ctroca|cextra)$/.test(a) && compactoAct(a,b)) return;
   if(/^iae/.test(a) && iaeAct(a,b)) return;
