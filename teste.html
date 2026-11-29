@@ -726,6 +726,15 @@ html.pwa .wrap{position:fixed;top:0;bottom:0;left:0;right:0;overflow-y:auto;over
 .lc-it.tem .lc-tx b{color:var(--muted)}
 .tp-l{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #nutri{display:block;min-width:0;max-width:calc(100vw - 190px)}
+.logo .pro-bd{width:40px;height:40px;border-radius:11px;overflow:hidden;flex:none;display:grid;place-items:center;box-shadow:0 0 0 1px var(--line)}
+.logo .pro-bd img{width:100%;height:100%;object-fit:contain}
+.logo .pro-nm{font-family:var(--display);font-style:normal;font-weight:800;font-size:19px;letter-spacing:-.3px;line-height:1.05;display:flex;flex-direction:column;color:var(--brand)}
+.logo .pro-nm small{font-family:var(--body);font-weight:600;font-size:11px;color:var(--muted);letter-spacing:0}
+.pro-lg{border-radius:18px;overflow:hidden;display:grid;place-items:center;padding:14px;box-shadow:0 0 0 1px var(--line)}
+.pro-lg img{display:block;width:100%;max-width:320px;max-height:200px;object-fit:contain}
+.pro-ls{margin:6px 0 0;padding-left:20px}.pro-ls li{margin:3px 0}
+.pro-in{width:100%;min-height:48px;font-size:20px;font-weight:700;letter-spacing:2px;text-transform:uppercase;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--fg)}
+.pro-row{display:flex;gap:10px;flex-wrap:wrap}.pro-row>button{flex:1 1 140px}
 .mc{padding:14px 16px 10px;border:2px solid var(--ok)}
 .mc-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .mc-hd h2{margin:0;font-size:20px}.mc-hd h2 small{font-size:14px;font-weight:600;color:var(--muted)}
@@ -891,6 +900,7 @@ function regResumo(dates){
 }
 function save(date){
   try{ grpAgenda(); }catch(e){}
+  try{ proAgenda(); }catch(e){}
   clearTimeout(S.timers[date]);
   if(S.days[date] && !S.days[date]._h){ S.days[date]._t=Date.now(); try{ regMarca(date); }catch(e){} try{ cofreGuardar(date); }catch(e){} }
   S.timers[date]=setTimeout(()=>{ delete S.timers[date]; cofreEnviar(date); },450);
@@ -914,7 +924,7 @@ const FB_CONFIG = {
 let AUTH=null, FS=null;
 function bindUser(user){
   (S.unsubs||[]).forEach(u=>{try{u()}catch(e){}}); S.unsubs=[];
-  S.user=user||null; S.pend={}; S.jor=null; S.treino=null; S.sessIni=null; S.rest=null; S.days={}; S.custom=[]; S.prof={...PROF_DEF}; S.ready=false; S.planReady=false; S.db=null; bannerMsg=''; S.imsg=''; setPlan(null);
+  S.user=user||null; S.pend={}; S.jor=null; S.treino=null; S.sessIni=null; S.rest=null; S.days={}; S.custom=[]; S.prof={...PROF_DEF}; S.profOk=0; S.ready=false; S.planReady=false; S.db=null; bannerMsg=''; S.imsg=''; setPlan(null);
   document.getElementById('who').hidden=!user; S.confirmDel=false; S.delMsg='';
   bindCheckfit(user);
   if(!user){ render(); return; }
@@ -927,7 +937,7 @@ function bindUser(user){
   S.unsubs.push(S.db.doc('config/treino').onSnapshot(s=>{ S.trnOrig = s.exists ? (s.data().origem||'prof') : null; let t=null; if(s.exists){ try{ t=JSON.parse(s.data().json||'null'); }catch(e){} } S.treinoBase=validTreino(t)?t:null; aplicaAjustes(); if(S.ready) render(); },()=>{}));
   S.unsubs.push(S.db.doc('config/plano').onSnapshot(s=>{ S.planOrig = s.exists ? (s.data().origem||'prof') : null; let p=null; if(s.exists){ try{ p=JSON.parse(s.data().json||'null'); }catch(e){} } S.planBase=validPlan(p)?p:null; aplicaAjustes(); S.planReady=true; try{ pushSync(); }catch(e){} if(PLAN.length){ const pi=document.getElementById('planimport'); if(pi) pi.remove(); } render(); },()=>{ S.planReady=true; render(); }));
   S.unsubs.push(S.db.doc('config/ajustes').onSnapshot(s=>{ let a=null; if(s.exists){ try{ a=JSON.parse(s.data().json||'null'); }catch(e){} } S.aj=ajNorm(a); aplicaAjustes(); if(S.ready) render(); },()=>{}));
-  S.unsubs.push(S.db.doc('config/perfil').onSnapshot(s=>{ S.prof={...PROF_DEF,...(s.exists?s.data():{})}; try{ pushSync(); }catch(e){} if(S.ready) render(); },()=>{}));
+  S.unsubs.push(S.db.doc('config/perfil').onSnapshot(s=>{ S.prof={...PROF_DEF,...(s.exists?s.data():{})}; S.profOk=1; try{ pushSync(); }catch(e){} if(S.ready) render(); },()=>{}));
   render();
 }
 async function init(){
@@ -5528,7 +5538,8 @@ const MAIS_SEC = {
   resumo:['Calorias do dia', () => daySummary(S.date, dayCalc(S.date)) + diaPostCard(S.date)],
   bio:['Bioimpedância', () => bioCard() || `<section class="card"><p class="sub" style="margin:0 0 8px">Nenhuma avaliação registrada ainda.</p><button class="primary" data-act="bionova">Registrar bioimpedância</button></section>`],
   conq:['Conquistas', () => conqCard()],
-  perfil:['Perfil e notificações', () => perfilView()]
+  perfil:['Perfil e notificações', () => perfilView()],
+  pro:['Meu profissional', () => proCard()]
 };
 function maisView(){
   const sec = S.maisSec && MAIS_SEC[S.maisSec];
@@ -5562,6 +5573,7 @@ function maisView(){
    </div>
    <h2 class="cs-h">Conta</h2><div class="mx-g">
     ${sx('conq', '🏆', 'var(--warn-bg,#FBEBCF)', conqN)}
+    ${sx('pro', '🤝', 'var(--accent-soft)', PROX ? 'Ligado a ' + esc(PROX.nome) : 'Nutricionista ou personal com código')}
     ${sx('perfil', '👤', 'var(--surface2)', 'Aparência, lembretes, meus dados')}
    </div>`;
 }
@@ -5775,6 +5787,7 @@ function fgMarca(x, a, y, s, h){
 }
 const fgMarcaW = (x, s) => s * 1.34 + cw(x, 'Check', fgF(s)) + cw(x, 'Fit', fgF(s));
 function fgLogo(x, cx, y, s){
+  if(PROX && PROX._img) return fgLogoPro(x, cx, y, s);
   const h = s * 1.62, padX = s * .45, w = padX * 2 + fgMarcaW(x, s), a = cx - w / 2;
   fgPainel(x, a, y, w, h, h * .32); fgMarca(x, a + padX, y, s, h); return h;
 }
@@ -6001,11 +6014,169 @@ function fgDiaFaixa(D){
   return fgContorno(fgCortar(cv));
 }
 async function figuraPng(kind, ref, estilo){
-  await postFonts();
+  await postFonts(); const P = PROX, lime0 = FG.lime;
+  if(P){ await proImg(P); FG.lime = P.fig || lime0; }
+  try{ const F = figuraPng0(kind, ref, estilo); return P && P._img && kind === 'dia' ? proSelo(F) : F; } finally { FG.lime = lime0; }
+}
+function figuraPng0(kind, ref, estilo){
   if(kind === 'dia'){ const D = fgDadosDia(ref); return estilo === 'grade' ? fgDiaGrade(D) : estilo === 'faixa' ? fgDiaFaixa(D) : fgDiaLista(D); }
   if(kind === 'cardio'){ const C = fgDadosCardio(ref); if(!C) throw new Error('sem dados'); return estilo === 'faixa' ? fgFaixaCardio(C) : fgContador(C); }
   const A = fgDadosTreino(ref); if(!A) throw new Error('sem dados');
   return estilo === 'halteres' ? fgHalteres(A) : estilo === 'faixa' ? fgFaixa(A) : estilo === 'coluna' ? fgColuna(A) : fgDestaque(A);
+}
+
+/* ---------- Modo profissional (v60): marca do profissional por código e resumo para ele acompanhar ---------- */
+/* Profissionais de demonstração (fictícios). Os de verdade ficam em pros/{CODIGO} no Firestore, com o mesmo formato. */
+const PRO_DEMO = {
+  RMPERF:{nome:'RM Performance', tipo:'personal', titulo:'Educador físico', marca:'pros/rmperf-marca.png', logo:'pros/rmperf-logo.png', fundo:'#FFFFFF', fig:'#FF3B30',
+    claro:{btn:'#E5322B', btnInk:'#FFFFFF', accent:'#0B2A55', accentSoft:'#E6ECF5', brand:'#061B38', brand2:'#E5322B'},
+    escuro:{btn:'#FF5A4E', btnInk:'#14080A', accent:'#FF8A80', accentSoft:'#3A1C1E', brand:'#F2F5FA', brand2:'#FF5A4E'}},
+  MDNUTRI:{nome:'Mariana Duarte', tipo:'nutri', titulo:'Nutricionista', marca:'pros/mdnutri-marca.png', logo:'pros/mdnutri-logo.png', fundo:'#FFFFFF', fig:'#E0A82A',
+    claro:{btn:'#4D0A3F', btnInk:'#FFFFFF', accent:'#7A2466', accentSoft:'#F3E6EF', brand:'#4D0A3F', brand2:'#B8860B'},
+    escuro:{btn:'#E0A82A', btnInk:'#2A0622', accent:'#E9BF5C', accentSoft:'#3A1A33', brand:'#F5EAF2', brand2:'#E0A82A'}}
+};
+let PROX = null, PRO_CARR = null, PRO_T = null, PRO_TOPO0 = null;
+const proCod = () => (S.prof && S.prof.pro && S.prof.pro.cod) || '';
+const proLimpa = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+const proTipoTxt = P => P.tipo === 'nutri' ? 'nutricionista' : P.tipo === 'personal' ? 'personal' : 'profissional';
+const proTeste = () => /teste/.test(location.pathname);
+(function(){ try{ const c = proLimpa(new URLSearchParams(location.search).get('pro')); if(c.length >= 4){ localStorage.setItem('cf-pro-conv', c); history.replaceState(null, '', location.pathname); } }catch(e){} })();
+(function(){ try{ const c = JSON.parse(localStorage.getItem('cf-pro') || 'null'); if(c && c.cod) PROX = c; }catch(e){} })();
+function proCache(P){ try{ if(P){ const c = {...P}; delete c._img; localStorage.setItem('cf-pro', JSON.stringify(c)); } else localStorage.removeItem('cf-pro'); }catch(e){} }
+async function proBusca(cod){
+  if(PRO_DEMO[cod]) return {...PRO_DEMO[cod], cod};
+  if(!FS) return null;
+  const s = await FS.collection('pros').doc(cod).get(); if(!s.exists) return null;
+  const d = s.data(); if(d.ativo === false) return null; return {...d, cod};
+}
+function proTema(){
+  let el = document.getElementById('pro-tema'); if(!el){ el = document.createElement('style'); el.id = 'pro-tema'; document.head.appendChild(el); }
+  const P = PROX;
+  if(!P){ el.textContent = ''; document.documentElement.removeAttribute('data-pro'); return; }
+  const v = t => t ? `--btn:${t.btn};--btn-ink:${t.btnInk};--accent:${t.accent};--accent-ink:${t.btnInk === '#FFFFFF' ? '#FFFFFF' : t.btnInk};--accent-soft:${t.accentSoft};--brand:${t.brand};--brand2:${t.brand2};` : '';
+  const c = v(P.claro), e = v(P.escuro || P.claro);
+  el.textContent = `:root[data-pro]{${c}}@media (prefers-color-scheme: dark){:root[data-pro]:not([data-theme="light"]){${e}}}:root[data-pro][data-theme="dark"]{${e}}`;
+  document.documentElement.setAttribute('data-pro', P.cod);
+}
+function proTopo(){
+  const h = document.querySelector('h1.logo'); if(!h) return;
+  if(PRO_TOPO0 == null) PRO_TOPO0 = h.innerHTML;
+  const P = PROX, k = P ? P.cod : '';
+  if((h.dataset.pro || '') === k) return;
+  h.innerHTML = P ? `<span class="pro-bd" style="background:${esc(P.fundo || '#fff')}"><img src="${esc(P.marca || P.logo || '')}" alt=""></span><span class="pro-nm">${esc(P.nome)}<small>com CheckFit</small></span>` : PRO_TOPO0;
+  h.dataset.pro = k; h.setAttribute('aria-label', P ? P.nome : 'CheckFit');
+}
+function proAplica(){ proTema(); proTopo(); }
+/* chamado a cada render: confere se o código do perfil bate com a marca carregada */
+function proVerifica(){
+  if(!S.user){ if(PROX){ PROX = null; proCache(null); } proAplica(); return; }
+  if(!S.profOk){ proAplica(); return; }
+  const c = proCod();
+  try{ const conv = localStorage.getItem('cf-pro-conv'); if(conv){ localStorage.removeItem('cf-pro-conv'); if(!c){ S.proIn = conv; S.proPrev = null; S.proMsg = ''; S.tab = 'mais'; S.maisSec = 'pro'; S.mode = 'app'; setTimeout(() => { proAct('probusca'); }, 0); } } }catch(e){}
+  if(c === (PROX ? PROX.cod : '')){ proAplica(); return; }
+  if(!c){ PROX = null; proCache(null); proAplica(); return; }
+  if(PRO_CARR === c) return; PRO_CARR = c;
+  proBusca(c).then(P => { PRO_CARR = null; if(proCod() !== c) return; PROX = P; proCache(P); proAplica(); proDiario(); render(); }).catch(() => { PRO_CARR = null; });
+}
+function proImg(P){
+  if(!P || P._img || !(P.marca || P.logo)) return Promise.resolve();
+  return new Promise(r => { const i = new Image(); i.onload = () => { P._img = i; r(); }; i.onerror = () => r(); i.src = P.marca || P.logo; });
+}
+
+/* ---------- resumo enviado ao profissional (só se o cliente autorizou) ---------- */
+const proComp = () => !!(PROX && S.prof.pro && S.prof.pro.comp && S.user && FS);
+function proAgenda(){ if(!proComp()) return; clearTimeout(PRO_T); PRO_T = setTimeout(() => proSync(), 15000); }
+function proDiario(){ try{ if(proComp() && localStorage.getItem('cf-pro-env') !== today()) proAgenda(); }catch(e){} }
+function proDia(dt){
+  const c = dayCalc(dt), d = S.days[dt] || {};
+  return {k:Math.round(c.kcal), ok:c.ok, n:PLAN.length, ag:Math.round(c.water), p:+d.peso || 0, tm:Math.round(c.tr.min), tk:Math.round(c.tr.kcal),
+    t:c.tr.list.map(t => (ACTS[t.t] || {}).n || 'Atividade').slice(0, 3), ex:c.extras.length};
+}
+function proDados(){
+  const dias = {};
+  for(let i = 0; i < 30; i++){ const dt = addDays(today(), -i), d = S.days[dt]; if(d && temRegistro(d)) dias[dt] = proDia(dt); }
+  const wl = weightList();
+  return {nome:(S.cli && S.cli.nome) || (S.user && S.user.displayName) || '', email:(S.user && S.user.email) || '', desde:S.prof.pro.desde || today(),
+    at:Date.now(), meta:{kcal:Math.round(REF || 0), agua:WATER_GOAL, refeicoes:PLAN.length}, peso:{ini:wl.length ? wl[0].w : null, atual:weightOn(today()).w || null}, dias};
+}
+async function proSync(){
+  if(!proComp()) return;
+  try{ await FS.collection('pros').doc(PROX.cod).collection('pacientes').doc(S.user.uid).set(proDados()); S.proEnv = Date.now(); S.proErr = 0; try{ localStorage.setItem('cf-pro-env', today()); }catch(e){} }
+  catch(e){ S.proErr = 1; }
+  if(S.tab === 'mais' && S.maisSec === 'pro') render();
+}
+
+/* ---------- tela Mais › Meu profissional ---------- */
+function proCard(){
+  const P = PROX, pr = S.prof.pro;
+  if(P && pr){
+    const env = S.proEnv ? 'Resumo enviado hoje às ' + new Date(S.proEnv).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}) : (pr.comp ? 'O resumo é enviado sozinho sempre que você registra algo.' : '');
+    return `<section class="card pro-c" id="pro-card"><div class="pro-lg" style="background:${esc(P.fundo || '#fff')}"><img src="${esc(P.logo || P.marca)}" alt="${esc(P.nome)}"></div>
+      <h2 style="margin-top:12px">${esc(P.nome)}</h2><div class="sub">${esc(P.titulo || proTipoTxt(P))} · ligado desde ${dCurta(pr.desde || today())}</div>
+      <p class="tip" style="margin:10px 0 0">O app está com as cores e a marca de ${esc(P.nome)}. As figurinhas de treino e do resumo do dia também saem com a logo.</p></section>
+     <section class="card"><h2>O que ${esc(P.nome)} vê</h2>
+      <ul class="pro-ls"><li>Refeições marcadas e calorias de cada dia</li><li>Água, peso e treinos</li><li>Os últimos 30 dias, atualizados quando você registra algo</li></ul>
+      <p class="sub" style="margin:6px 0 0">Seu diário (Minha Jornada), cartas, humor e remédios <b>não</b> são compartilhados.</p>
+      <p class="tip" id="pro-env" style="margin:10px 0 0">${S.proErr ? '⚠️ Não consegui enviar o resumo agora. Tento de novo no próximo registro.' : esc(env)}</p>
+      <button class="ghost" id="pro-agora" data-act="proagora" style="margin-top:8px">Enviar resumo agora</button></section>
+     <section class="card">${S.proConf ? `<p style="margin:0 0 10px"><b>Desligar de ${esc(P.nome)}?</b> O app volta para o CheckFit e o resumo que estava com ${esc(P.nome)} é apagado.</p>
+      <div class="pro-row"><button class="primary" id="pro-desl-ok" data-act="prodeslok">Desligar</button><button class="ghost" data-act="prodeslno">Cancelar</button></div>`
+      : `<button class="ghost" id="pro-desl" data-act="prodesl">Desligar deste profissional</button>`}</section>`;
+  }
+  const V = S.proPrev;
+  if(V) return `<section class="card pro-c" id="pro-card"><div class="pro-lg" style="background:${esc(V.fundo || '#fff')}"><img src="${esc(V.logo || V.marca)}" alt="${esc(V.nome)}"></div>
+     <h2 style="margin-top:12px">${esc(V.nome)}</h2><div class="sub">${esc(V.titulo || proTipoTxt(V))}</div>
+     <p style="margin:12px 0 6px">Ao ligar, o app fica com a marca de ${esc(V.nome)} e ${V.tipo === 'nutri' ? 'ela' : 'ele'} passa a ver um resumo dos seus registros:</p>
+     <ul class="pro-ls"><li>Refeições marcadas e calorias</li><li>Água, peso e treinos</li><li>Últimos 30 dias</li></ul>
+     <p class="sub" style="margin:4px 0 12px">Seu diário, cartas, humor e remédios não são compartilhados. Você pode desligar quando quiser.</p>
+     <div class="pro-row"><button class="primary" id="pro-ok" data-act="proliga">Ligar e compartilhar</button><button class="ghost" data-act="procanc">Cancelar</button></div></section>`;
+  return `<section class="card" id="pro-card"><h2>Ligar ao meu profissional</h2>
+    <p class="sub" style="margin:4px 0 10px">Se a sua nutricionista ou o seu personal usa o CheckFit, peça o código e digite aqui. O app fica com a marca dele(a) e ele(a) acompanha seus registros.</p>
+    <label for="pro-cod" class="sub" style="display:block;margin-bottom:4px">Código do profissional</label>
+    <input id="pro-cod" class="pro-in" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="Ex.: ABC123" value="${esc(S.proIn || '')}">
+    ${S.proMsg ? `<p class="tip" style="margin:8px 0 0;color:var(--bad)">${esc(S.proMsg)}</p>` : ''}
+    <button class="primary" id="pro-busca" data-act="probusca" style="margin-top:10px">Continuar</button>
+    ${proTeste() ? '<p class="tip" style="margin:10px 0 0">Teste: RMPERF (personal) ou MDNUTRI (nutricionista), profissionais fictícios.</p>' : ''}</section>`;
+}
+function proAct(a, b){
+  if(a === 'proopen'){ S.tab = 'mais'; S.maisSec = 'pro'; S.mode = 'app'; S.proMsg = ''; render(); window.scrollTo(0, 0); return true; }
+  if(a === 'probusca'){
+    const el = document.getElementById('pro-cod'), c = proLimpa(el ? el.value : S.proIn); S.proIn = c; S.proMsg = '';
+    if(c.length < 4){ S.proMsg = 'Digite o código que o profissional passou.'; render(); return true; }
+    const bt = document.getElementById('pro-busca'); if(bt){ bt.disabled = true; bt.textContent = 'Procurando…'; }
+    proBusca(c).then(P => { if(P){ S.proPrev = P; } else S.proMsg = 'Não achei esse código. Confira com o profissional.'; render(); })
+      .catch(() => { S.proMsg = 'Não consegui procurar agora. Verifique a internet.'; render(); });
+    return true;
+  }
+  if(a === 'procanc'){ S.proPrev = null; render(); return true; }
+  if(a === 'proliga'){
+    const P = S.proPrev; if(!P) return true;
+    S.prof.pro = {cod:P.cod, nome:P.nome, tipo:P.tipo || '', desde:today(), comp:1}; saveProf();
+    PROX = P; proCache(P); S.proPrev = null; S.proIn = ''; S.proConf = false; proAplica(); proSync(); toast('Pronto! Agora o app está com a marca de ' + P.nome + '.'); render(); window.scrollTo(0, 0); return true;
+  }
+  if(a === 'proagora'){ const bt = document.getElementById('pro-agora'); if(bt){ bt.disabled = true; bt.textContent = 'Enviando…'; } proSync().then(() => toast(S.proErr ? 'Não consegui enviar agora.' : 'Resumo enviado.')); return true; }
+  if(a === 'prodesl'){ S.proConf = true; render(); return true; }
+  if(a === 'prodeslno'){ S.proConf = false; render(); return true; }
+  if(a === 'prodeslok'){
+    const P = PROX, uid = S.user && S.user.uid;
+    if(P && uid && FS) FS.collection('pros').doc(P.cod).collection('pacientes').doc(uid).delete().catch(() => {});
+    delete S.prof.pro; saveProf(); PROX = null; proCache(null); S.proConf = false; S.proEnv = 0; clearTimeout(PRO_T); try{ localStorage.removeItem('cf-pro-env'); }catch(e){}
+    proAplica(); toast('Desligado. O app voltou para o CheckFit.'); render(); return true;
+  }
+  return false;
+}
+/* logo do profissional nas figurinhas, no lugar da marca CheckFit */
+function fgLogoPro(x, cx, y, s){
+  const I = PROX._img, h = s * 1.9, pad = h * .1, ih = h - pad * 2, iw = Math.min(ih * I.width / I.height, s * 9), w = iw + pad * 2.4, a = cx - w / 2;
+  fgPainel(x, a, y, w, h, h * .26, {fill:PROX.fundo || FG.dark});
+  x.save(); icRR(x, a + pad * 1.2, y + pad, iw, ih, ih * .1); x.clip(); x.drawImage(I, a + pad * 1.2, y + pad, iw, ih); x.restore(); return h;
+}
+/* selo com a logo do profissional embaixo das figurinhas do resumo do dia (as de treino já trazem a logo no topo) */
+function proSelo(F){
+  const s = Math.max(115, Math.min(125, F.width * .1)), tmp = fgCanvas(Math.round(s * 12), Math.round(s * 2.2)), x = tmp.getContext('2d');
+  fgLogoPro(x, tmp.width / 2, 4, s);
+  const B = fgContorno(fgCortar(tmp)), W = Math.max(F.width, B.width), ov = 92, O = fgCanvas(W, F.height + B.height - ov), o = O.getContext('2d');
+  o.drawImage(F, (W - F.width) / 2, 0); o.drawImage(B, (W - B.width) / 2, F.height - ov); return O;
 }
 
 /* ---------- Treino de musculação: ficha, modo treinar, descanso, recordes ---------- */
@@ -6363,6 +6534,7 @@ function pill(map,key){const [t,c]=map[key];return `<span class="pill ${c}">${t}
 function weekStart(date){const d=parse(date);const w=(d.getDay()+6)%7;d.setDate(d.getDate()-w);return ymd(d)}
 
 function render(){
+  try{ proVerifica(); }catch(e){}
   const signed=!!S.user;
   document.getElementById('tabs').hidden=true; document.getElementById('navbar').hidden=!signed;
   const bnv=document.getElementById('bnav'); bnv.hidden=true; document.body.classList.remove('hasnav');
@@ -6719,6 +6891,7 @@ document.addEventListener('click',e=>{
   if(/^mto(g|das)$/.test(a) && mealAct(a,b)) return;
   if(/^(cabre|ctroca|cextra)$/.test(a) && compactoAct(a,b)) return;
   if(/^iae/.test(a) && iaeAct(a,b)) return;
+  if(/^pro(open|busca|canc|liga|agora|desl)/.test(a) && proAct(a,b)) return;
   if(/^(inimodo|initog|iniup|inidn|maisx|maisback)$/.test(a) && casaAct(a,b)) return;
   if(/^(compras|lcback|lcdias|lcopc|lcok|lctenho|lclimpa|lczap|lccopiar)$/.test(a) && comprasAct(a,b)) return;
   if(/^(retrel|retadia|retprazo)$/.test(a) && retornoAct(a,b)) return;

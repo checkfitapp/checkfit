@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Painel do profissional · CheckFit</title>
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+:root{color-scheme:light;--bg:#F3F5F8;--card:#fff;--fg:#14212B;--mut:#5E6E7A;--line:#DDE4EA;--a:#22C55E;--ai:#0B2E3D;--b:#0B2E3D;--fundo:#0B2E3D;
+  --ok:#15803D;--okb:#DCF5E6;--warn:#9A5B00;--warnb:#FBEBCF;--bad:#B3261E;--badb:#F9DEDB;--idle:#E9EEF1}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:Montserrat,system-ui,sans-serif;margin:0;line-height:1.15}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:1080px;margin:auto;padding:0 16px 40px}
+.top{background:var(--fundo);color:#fff}
+.top .wrap{display:flex;align-items:center;gap:14px;padding-top:14px;padding-bottom:14px}
+.top .lg{width:64px;height:64px;border-radius:14px;overflow:hidden;background:#fff;padding:5px;flex:none;box-shadow:0 0 0 2px var(--a)}
+.top .lg img{width:100%;height:100%;object-fit:contain}
+.top h1{font-size:21px}.top small{display:block;opacity:.8;font-size:13px;margin-top:2px}
+.top .sp{flex:1}
+.bt{min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--fg);font-weight:700}
+.bt.p{background:var(--a);border-color:var(--a);color:var(--ai)}
+.top .bt{background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}
+.demo{background:var(--warnb);color:var(--warn);text-align:center;font-size:13.5px;padding:8px 16px;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.kpi b{display:block;font:800 28px Montserrat,sans-serif;font-variant-numeric:tabular-nums}.kpi span{color:var(--mut);font-size:13.5px}
+.kpi.al b{color:var(--bad)}
+.fl{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.ch{min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font-weight:600}
+.ch[aria-pressed=true]{background:var(--b);border-color:var(--b);color:#fff}
+.lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;text-align:left;color:inherit;display:flex;flex-direction:column;gap:10px;width:100%}
+.pc:hover{border-color:var(--b)}
+.pc .h{display:flex;align-items:center;gap:10px}
+.av{width:40px;height:40px;border-radius:50%;background:var(--idle);display:grid;place-items:center;font-weight:800;color:var(--b);flex:none}
+.pc .h b{display:block;font-size:16px}.pc .h small{color:var(--mut);font-size:13px}
+.tag{margin-left:auto;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.t-ok{background:var(--okb);color:var(--ok)}.t-w{background:var(--warnb);color:var(--warn)}.t-b{background:var(--badb);color:var(--bad)}
+.dias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.dia{border-radius:8px;height:30px;display:grid;place-items:center;font-size:11.5px;font-weight:700;color:var(--fg);background:var(--idle)}
+.d3{background:#4ADE80}.d2{background:#BBF7D0}.d1{background:#FDE68A}.d0{background:var(--idle);color:var(--mut)}
+.dl{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:11px;color:var(--mut);text-align:center;margin-top:-6px}
+.ms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.m{background:var(--bg);border-radius:12px;padding:8px}
+.m b{display:block;font-size:15px;font-variant-numeric:tabular-nums}.m span{font-size:12px;color:var(--mut)}
+.det{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:14px}
+.det h2{font-size:22px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;margin-top:12px}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+th{font-size:12.5px;color:var(--mut);font-weight:600}
+.tw{overflow-x:auto}
+.alr{background:var(--warnb);color:var(--warn);border-radius:12px;padding:10px 12px;margin-top:10px;font-weight:600;font-size:14px}
+.login{max-width:420px;margin:40px auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px}
+.login input{width:100%;min-height:46px;border-radius:12px;border:1.5px solid var(--line);padding:0 12px;font:inherit;margin:6px 0 10px}
+.login .bt{width:100%;margin-top:6px}
+.vz{background:var(--card);border:1px dashed var(--line);border-radius:18px;padding:24px;text-align:center;color:var(--mut)}
+.msg{color:var(--bad);font-weight:600;margin-top:8px}
+.bt:focus-visible,.ch:focus-visible,.pc:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ms{grid-template-columns:repeat(2,minmax(0,1fr))}.top h1{font-size:18px}.top .lg{width:52px;height:52px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function(){
+const FB_CONFIG = {apiKey:"AIzaSyDjgDZD5UfQKrMR4LK1WeFmKumJDpocoUc", authDomain:"dieta-alexandre.firebaseapp.com", projectId:"dieta-alexandre", storageBucket:"dieta-alexandre.firebasestorage.app", messagingSenderId:"937293383921", appId:"1:937293383921:web:c6a75af6cf45f308238150"};
+const PRO_DEMO = {
+  RMPERF:{nome:'RM Performance', tipo:'personal', titulo:'Educador físico', marca:'pros/rmperf-marca.png', logo:'pros/rmperf-logo.png', fundo:'#061B38', cor:'#FF3B30', ink:'#FFFFFF', b:'#061B38'},
+  MDNUTRI:{nome:'Mariana Duarte', tipo:'nutri', titulo:'Nutricionista', marca:'pros/mdnutri-marca.png', logo:'pros/mdnutri-logo.png', fundo:'#4D0A3F', cor:'#E0A82A', ink:'#2A0622', b:'#4D0A3F'}
+};
+const $ = s => document.querySelector(s), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0'), iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const hoje = () => iso(new Date()), addD = (s, n) => { const d = new Date(s + 'T12:00'); d.setDate(d.getDate() + n); return iso(d); };
+const difD = (a, b) => Math.round((new Date(a + 'T12:00') - new Date(b + 'T12:00')) / 864e5);
+const fmt = n => Math.round(n).toLocaleString('pt-BR'), f1 = n => (Math.round(n * 10) / 10).toLocaleString('pt-BR');
+const WD = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+const st = {pro:null, cods:[], pacs:[], filtro:'todos', sel:null, demo:false, user:null, msg:'', carregando:false};
+let AUTH = null, FS = null;
+
+/* ---------- pacientes fictícios para a demonstração ---------- */
+function demoPacs(tipo){
+  const nomes = [['Carla Mendes', 0, .92], ['Bruno Costa', 1, .75], ['Juliana Rocha', 4, .5], ['Rafael Lima', 0, .85], ['Patrícia Alves', 2, .65], ['Diego Santos', 7, .4]];
+  let seed = tipo === 'nutri' ? 7 : 3; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  return nomes.map(([nome, sumiu, ad], i) => {
+    const meta = 1500 + i * 120, agua = 2000 + (i % 3) * 500, dias = {}; let peso = 72 + i * 6;
+    for(let k = 29; k >= sumiu; k--){ const dt = addD(hoje(), -k); if(rnd() > ad + .15) continue;
+      const n = 5, ok = Math.min(n, Math.round(n * (ad + rnd() * .3 - .1))); peso -= rnd() * .12;
+      const treina = rnd() < ad * .9; dias[dt] = {k:Math.round(meta * (.75 + rnd() * .45)), ok, n, ag:Math.round(agua * (.5 + rnd() * .6)), p:k % 3 === 0 ? Math.round(peso * 10) / 10 : 0, tm:treina ? 40 + Math.round(rnd() * 40) : 0, tk:treina ? 250 + Math.round(rnd() * 250) : 0, t:treina ? [['Musculação'], ['Musculação', 'Esteira'], ['Corrida'], ['Beach tennis']][Math.floor(rnd() * 4)] : [], ex:rnd() < .25 ? 1 : 0}; }
+    return {id:'d' + i, nome, desde:addD(hoje(), -60 + i * 5), at:Date.now() - sumiu * 864e5, meta:{kcal:meta, agua, refeicoes:5}, peso:{ini:72 + i * 6, atual:Math.round(peso * 10) / 10}, dias};
+  });
+}
+
+/* ---------- cálculos ---------- */
+function resumo(P){
+  const td = hoje(), D = P.dias || {}, ks = Object.keys(D).sort(), ult = ks.length ? ks[ks.length - 1] : null, sem = ult ? difD(td, ult) : 99;
+  const ult7 = Array.from({length:7}, (_, i) => addD(td, i - 6)), reg7 = ult7.filter(d => D[d]);
+  const med = (arr, f) => arr.length ? arr.reduce((a, d) => a + f(D[d]), 0) / arr.length : 0;
+  const ades = reg7.length ? reg7.reduce((a, d) => a + (D[d].n ? D[d].ok / D[d].n : 0), 0) / 7 : 0;
+  const pesos = ks.filter(d => D[d].p > 0).map(d => D[d].p), pIni = (P.peso && P.peso.ini) || pesos[0] || null, pAt = (P.peso && P.peso.atual) || pesos[pesos.length - 1] || null;
+  const treinos = reg7.filter(d => (D[d].tm || 0) > 0).length;
+  const est = sem >= 3 ? 'b' : (sem >= 1 || ades < .5) ? 'w' : 'ok';
+  return {ult, sem, ult7, reg7:reg7.length, ades, kcal:med(reg7, x => x.k), agua:med(reg7, x => x.ag), treinos, pIni, pAt, est};
+}
+const nivel = d => { if(!d) return 0; const r = d.n ? d.ok / d.n : 0; return r >= .8 ? 3 : r >= .5 ? 2 : 1; };
+const semTxt = s => s >= 99 ? 'sem registros' : s === 0 ? 'registrou hoje' : s === 1 ? 'último registro ontem' : 'há ' + s + ' dias sem registrar';
+const iniciais = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
+
+/* ---------- telas ---------- */
+function tema(P){
+  const r = document.documentElement.style; r.setProperty('--fundo', P.fundo || '#0B2E3D'); r.setProperty('--a', P.cor || '#22C55E'); r.setProperty('--ai', P.ink || '#0B2E3D'); r.setProperty('--b', P.b || P.fundo || '#0B2E3D');
+  document.title = 'Painel · ' + P.nome;
+}
+function topo(){
+  const P = st.pro;
+  return `<header class="top"><div class="wrap"><div class="lg"><img src="${esc(P.marca || P.logo)}" alt=""></div><div><h1>${esc(P.nome)}</h1><small>Painel de acompanhamento${P.tipo === 'nutri' ? ' · pacientes' : ' · alunos'}</small></div><span class="sp"></span>
+   ${st.demo ? '' : '<button class="bt" data-a="sair">Sair</button>'}</div></header>${st.demo ? '<div class="demo">Demonstração com pacientes fictícios. Nenhum dado real aparece aqui.</div>' : ''}`;
+}
+function cartao(P){
+  const R = resumo(P), t = R.est === 'ok' ? ['t-ok', 'Em dia'] : R.est === 'w' ? ['t-w', 'Atenção'] : ['t-b', 'Sumiu'];
+  const dias = R.ult7.map(d => { const x = (P.dias || {})[d], nv = nivel(x); return `<div class="dia d${nv}" title="${d}">${x ? Math.round((x.n ? x.ok / x.n : 0) * 100) + '%' : '–'}</div>`; }).join('');
+  const lab = R.ult7.map(d => `<span>${WD[new Date(d + 'T12:00').getDay()]}</span>`).join('');
+  const dp = R.pIni && R.pAt ? R.pAt - R.pIni : null;
+  const mt = [
+    ['Refeições no plano', Math.round(R.ades * 100) + '%'],
+    ['Kcal médias', R.kcal ? fmt(R.kcal) + (P.meta && P.meta.kcal ? ' / ' + fmt(P.meta.kcal) : '') : '–'],
+    ['Água média', R.agua ? f1(R.agua / 1000) + ' L' : '–'],
+    ['Treinos (7 dias)', R.treinos + (R.treinos === 1 ? ' dia' : ' dias')]];
+  if(st.pro.tipo === 'personal') mt.unshift(mt.splice(3, 1)[0]);
+  return `<button class="pc" data-a="ver" data-id="${esc(P.id)}"><div class="h"><span class="av">${esc(iniciais(P.nome))}</span><span><b>${esc(P.nome)}</b><small>${semTxt(R.sem)}${dp != null ? ' · peso ' + (dp <= 0 ? '' : '+') + f1(dp) + ' kg' : ''}</small></span><span class="tag ${t[0]}">${t[1]}</span></div>
+    <div class="dias">${dias}</div><div class="dl">${lab}</div>
+    <div class="ms">${mt.map(m => `<div class="m"><b>${m[1]}</b><span>${m[0]}</span></div>`).join('')}</div></button>`;
+}
+function detalhe(P){
+  const R = resumo(P), D = P.dias || {}, dias = Array.from({length:14}, (_, i) => addD(hoje(), -i));
+  const al = []; if(R.sem >= 3) al.push(`Está há ${R.sem} dias sem registrar. Vale uma mensagem.`); if(R.ades && R.ades < .5) al.push('Menos da metade das refeições no plano nos últimos 7 dias.'); if(P.meta && P.meta.agua && R.agua && R.agua < P.meta.agua * .7) al.push('Água abaixo de 70% da meta.');
+  const ex = Object.values(D).reduce((a, x) => a + (x.ex || 0), 0);
+  return `<section class="det" id="det"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="av">${esc(iniciais(P.nome))}</span><div><h2>${esc(P.nome)}</h2><div style="color:var(--mut);font-size:13.5px">Acompanha desde ${new Date((P.desde || hoje()) + 'T12:00').toLocaleDateString('pt-BR')} · ${semTxt(R.sem)}</div></div><span class="sp" style="flex:1"></span><button class="bt" data-a="fechar">Fechar</button></div>
+    ${al.map(a => `<div class="alr">⚠️ ${esc(a)}</div>`).join('')}
+    <div class="ms" style="margin-top:12px"><div class="m"><b>${R.pIni ? f1(R.pIni) + ' kg' : '–'}</b><span>Peso no início</span></div><div class="m"><b>${R.pAt ? f1(R.pAt) + ' kg' : '–'}</b><span>Peso atual</span></div><div class="m"><b>${P.meta && P.meta.kcal ? fmt(P.meta.kcal) : '–'}</b><span>Meta de kcal do plano</span></div><div class="m"><b>${ex}</b><span>Refeições fora do plano (30 dias)</span></div></div>
+    <div class="tw"><table><thead><tr><th>Dia</th><th>Refeições</th><th>Kcal</th><th>Água</th><th>Peso</th><th>Treino</th></tr></thead><tbody>
+    ${dias.map(d => { const x = D[d], dt = new Date(d + 'T12:00'); const nm = dt.toLocaleDateString('pt-BR', {weekday:'short', day:'2-digit', month:'2-digit'});
+      return x ? `<tr><td>${esc(nm)}</td><td>${x.ok}/${x.n}</td><td>${fmt(x.k)}</td><td>${f1(x.ag / 1000)} L</td><td>${x.p ? f1(x.p) : '–'}</td><td>${x.tm ? esc((x.t || []).join(', ') || 'Treino') + ' · ' + x.tm + ' min' : '–'}</td></tr>`
+        : `<tr><td>${esc(nm)}</td><td colspan="5" style="text-align:left;color:var(--mut)">sem registro</td></tr>`; }).join('')}
+    </tbody></table></div></section>`;
+}
+function painel(){
+  const L = st.pacs.map(p => ({p, r:resumo(p)})), n = L.length;
+  const k = {dia:L.filter(x => x.r.sem === 0).length, sum:L.filter(x => x.r.est === 'b').length, ad:n ? L.reduce((a, x) => a + x.r.ades, 0) / n : 0};
+  const ord = {b:0, w:1, ok:2}; L.sort((a, b) => ord[a.r.est] - ord[b.r.est] || b.r.sem - a.r.sem);
+  const F = L.filter(x => st.filtro === 'todos' || (st.filtro === 'atencao' ? x.r.est !== 'ok' : x.r.est === 'ok'));
+  const ch = (v, t) => `<button class="ch" data-a="filtro" data-v="${v}" aria-pressed="${st.filtro === v}">${t}</button>`;
+  const sel = st.sel && st.pacs.find(p => p.id === st.sel);
+  return topo() + `<main class="wrap">
+    <div class="kpis"><div class="kpi"><b>${n}</b><span>${st.pro.tipo === 'nutri' ? 'pacientes' : 'alunos'} no app</span></div><div class="kpi"><b>${k.dia}</b><span>registraram hoje</span></div><div class="kpi ${k.sum ? 'al' : ''}"><b>${k.sum}</b><span>há 3 dias ou mais sem registrar</span></div><div class="kpi"><b>${Math.round(k.ad * 100)}%</b><span>refeições no plano (média, 7 dias)</span></div></div>
+    ${sel ? detalhe(sel) : ''}
+    <div class="fl" style="margin-top:14px">${ch('todos', 'Todos')}${ch('atencao', 'Precisam de atenção')}${ch('emdia', 'Em dia')}</div>
+    ${n ? `<div class="lista">${F.map(x => cartao(x.p)).join('') || '<div class="vz">Ninguém nesse filtro.</div>'}</div>` : `<div class="vz">Ainda não tem ninguém ligado. Passe o seu código <b>${esc(st.pro.cod)}</b> ou o link <b>checkfitapp.com.br/?pro=${esc(st.pro.cod)}</b> para seus ${st.pro.tipo === 'nutri' ? 'pacientes' : 'alunos'}.</div>`}
+    <p style="color:var(--mut);font-size:13px;margin-top:18px">Os quadrados mostram a porcentagem das refeições marcadas no plano em cada um dos últimos 7 dias. Os dados chegam quando o ${st.pro.tipo === 'nutri' ? 'paciente' : 'aluno'} registra algo no app.</p></main>`;
+}
+function login(){
+  return `<div class="login"><h2>Painel do profissional</h2><p style="color:var(--mut)">Entre com o e-mail cadastrado no CheckFit.</p>
+    <button class="bt p" data-a="google">Entrar com Google</button>
+    <div style="text-align:center;color:var(--mut);margin:12px 0 4px">ou</div>
+    <label for="em">E-mail</label><input id="em" type="email" autocomplete="email"><label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password">
+    <button class="bt" data-a="entrar">Entrar</button>${st.msg ? `<div class="msg">${esc(st.msg)}</div>` : ''}</div>`;
+}
+function render(){
+  const app = $('#app');
+  if(st.demo || (st.user && st.pro)) app.innerHTML = painel();
+  else if(st.user && st.carregando) app.innerHTML = '<div class="login">Carregando…</div>';
+  else if(st.user) app.innerHTML = `<div class="login"><h2>Sem acesso</h2><p style="color:var(--mut)">O e-mail ${esc(st.user.email)} ainda não está liberado como profissional. Fale com a CheckFit.</p><button class="bt" data-a="sair">Sair</button></div>`;
+  else app.innerHTML = login();
+}
+async function carregar(user){
+  st.user = user; st.pro = null; st.pacs = []; if(!user){ render(); return; }
+  st.carregando = true; render();
+  try{
+    const a = await FS.collection('proAcesso').doc(String(user.email || '').toLowerCase()).get();
+    const cods = a.exists ? (a.data().cods || []) : []; if(!cods.length){ st.carregando = false; render(); return; }
+    const cod = cods[0], s = await FS.collection('pros').doc(cod).get();
+    st.pro = {...(PRO_DEMO[cod] || {}), ...(s.exists ? s.data() : {}), cod}; tema(st.pro);
+    FS.collection('pros').doc(cod).collection('pacientes').onSnapshot(q => { st.pacs = q.docs.map(d => ({id:d.id, ...d.data()})); st.carregando = false; render(); }, () => { st.msg = 'Sem permissão para ver os pacientes.'; st.carregando = false; render(); });
+  }catch(e){ st.carregando = false; st.msg = 'Não consegui carregar agora.'; render(); }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if(!b) return; const a = b.dataset.a;
+  if(a === 'ver'){ st.sel = b.dataset.id; render(); setTimeout(() => { const d = $('#det'); if(d) d.scrollIntoView({behavior:'smooth', block:'start'}); }, 30); }
+  else if(a === 'fechar'){ st.sel = null; render(); }
+  else if(a === 'filtro'){ st.filtro = b.dataset.v; render(); }
+  else if(a === 'sair'){ AUTH && AUTH.signOut(); }
+  else if(a === 'google'){ const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt:'select_account'}); AUTH.signInWithPopup(p).catch(() => { st.msg = 'Não consegui entrar com o Google.'; render(); }); }
+  else if(a === 'entrar'){ AUTH.signInWithEmailAndPassword($('#em').value.trim(), $('#pw').value).catch(() => { st.msg = 'E-mail ou senha incorretos.'; render(); }); }
+});
+const demo = (new URLSearchParams(location.search).get('demo') || '').toUpperCase();
+if(PRO_DEMO[demo]){ st.demo = true; st.pro = {...PRO_DEMO[demo], cod:demo}; tema(st.pro); st.pacs = demoPacs(st.pro.tipo); render(); }
+else { render(); try{ firebase.initializeApp(FB_CONFIG); AUTH = firebase.auth(); FS = firebase.firestore(); AUTH.onAuthStateChanged(carregar); }catch(e){ st.msg = 'Não consegui iniciar.'; render(); } }
+})();
+</script>
+</body>
+</html>
