@@ -726,6 +726,7 @@ html.pwa .wrap{position:fixed;top:0;bottom:0;left:0;right:0;overflow-y:auto;over
 .lc-it.tem .lc-tx b{color:var(--muted)}
 .tp-l{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #nutri{display:block;min-width:0;max-width:calc(100vw - 190px)}
+.pp-btn{margin-top:8px}
 .logo .pro-bd{width:40px;height:40px;border-radius:11px;overflow:hidden;flex:none;display:grid;place-items:center;box-shadow:0 0 0 1px var(--line)}
 .logo .pro-bd img{width:100%;height:100%;object-fit:contain}
 .logo .pro-nm{font-family:var(--display);font-style:normal;font-weight:800;font-size:19px;letter-spacing:-.3px;line-height:1.05;display:flex;flex-direction:column;color:var(--brand)}
@@ -5744,6 +5745,7 @@ function mealCompacto(date, m){
   const exOpen = S.cExtra === m.id;
   h += `<div class="mc-ft"><button class="linkbtn" id="cx-${m.id}" data-act="cextra" data-m="${m.id}" aria-expanded="${exOpen}">+ Comi algo fora do plano</button><button class="linkbtn mc-skip${skip ? ' on' : ''}" id="skip-${m.id}" data-act="skip" data-m="${m.id}" aria-pressed="${skip}">${skip ? 'Desfazer "pulei"' : 'Pulei'}</button></div>`;
   if(exOpen) h += `<div class="mc-ex"><button class="primary fbtn" id="ia-${m.id}" data-act="iaeopen" data-m="${m.id}">✨ Estimar com IA (foto ou descrição)</button><button class="ghost fbtn" id="fb-${m.id}" data-act="foodopen" data-m="${m.id}">🔍 Buscar alimento na tabela TACO</button><form class="addx" data-m="${m.id}"><input id="xn-${m.id}" list="foods" placeholder="O que você comeu?" aria-label="Alimento extra" autocomplete="off"><input id="xk-${m.id}" inputmode="numeric" placeholder="kcal" aria-label="Calorias"><button type="submit">Somar</button></form></div>`;
+  h += pratoBtn(date, m, r);
   if(m.tip) h += `<details class="mc-tip"><summary>💡 Dica da nutricionista</summary><p>${esc(m.tip)}</p></details>`;
   return h + `</section>`;
 }
@@ -6216,6 +6218,124 @@ function proSelo(F){
   o.drawImage(F, (W - F.width) / 2, 0); o.drawImage(B, (W - B.width) / 2, F.height - ov); return O;
 }
 
+/* ---------- Postar prato (v60): foto da refeição com nome, itens, calorias e a logo do profissional (sem fundo) ---------- */
+function pratoBtn(date, m, r){
+  if(!r || mealCalc(m, r).status === 'pend') return '';
+  return `<button class="ghost fbtn pp-btn" id="pp-${m.id}" data-act="pratoabre" data-d="${date}" data-m="${m.id}">📸 Postar prato</button>`;
+}
+function pratoDados(date, mid){
+  const m = PLAN.find(x => x.id === mid); if(!m) return null;
+  const r = (day(date).meals || {})[mid] || {}, c = mealCalc(m, r), ex = r.extras || [], nomes = [];
+  if(!r.skip){ const oi = r.opt || 0, opt = m.options[oi] || m.options[0];
+    opt.items.forEach(it => { const ir = itemRec(r, oi, it.k); if(ir.on) nomes.push(String((it.ch[ir.c || 0] || it.ch[0])[0]).replace(/\s*\(.*?\)\s*/g, ' ').trim()); }); }
+  ex.forEach(e => nomes.push(String(e.n || '').replace(/\s*\(.*?\)\s*/g, ' ').trim()));
+  const iaK = ex.filter(e => e.ia).reduce((a, e) => a + (+e.kcal || 0), 0);
+  const selo = c.status === 'ok' ? '✓ No plano' : c.status === 'adj' ? 'Plano ajustado' : (c.status === 'extra' && c.planK > 0) ? 'Plano + extra' : '';
+  return {nome:m.name, hora:/^\d{1,2}:\d{2}$/.test(m.time || '') ? m.time : '', itens:nomes.filter(Boolean), kcal:Math.round(c.kcal), ia:iaK > 0, soIA:iaK > 0 && !c.planK, selo};
+}
+/* logo só com o contorno, em branco: silhueta engrossada menos a silhueta original */
+function pratoContorno(I, w, h){
+  const k = 2, W = Math.ceil(w * k), H = Math.ceil(h * k), lw = Math.max(3, W * .007), pad = Math.ceil(lw * 2);
+  const sil = document.createElement('canvas'); sil.width = W; sil.height = H; const s = sil.getContext('2d'); s.drawImage(I, 0, 0, W, H); s.globalCompositeOperation = 'source-in'; s.fillStyle = '#FFFFFF'; s.fillRect(0, 0, W, H);
+  const o = document.createElement('canvas'); o.width = W + pad * 2; o.height = H + pad * 2; const x = o.getContext('2d');
+  for(let i = 0; i < 24; i++){ const an = i / 24 * Math.PI * 2; x.drawImage(sil, pad + Math.cos(an) * lw, pad + Math.sin(an) * lw); }
+  x.globalCompositeOperation = 'destination-out'; x.drawImage(sil, pad, pad);
+  o.pad = pad * 2 / k; return o;
+}
+function pratoItensTxt(L){ if(!L.length) return ''; if(L.length === 1) return L[0]; return L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1]; }
+/* logo: branca (marca d'água) ou colorida com sombra; sem profissional, "CheckFit" */
+function pratoLogo(x, a, b, maxW, maxH, modo){
+  const P = PROX, I = P && (P._imgL || P._img);
+  if(I){
+    let w = maxW, h = w * I.height / I.width; if(h > maxH){ h = maxH; w = h * I.width / I.height; }
+    const ax = a - w;
+    if(modo === 'cor'){ x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 18; x.drawImage(I, ax, b + (maxH - h), w, h); x.restore(); }
+    else if(modo === 'contorno'){ const C = pratoContorno(I, w, h); x.save(); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 8; x.drawImage(C, ax - C.pad / 2, b + (maxH - h) - C.pad / 2, w + C.pad, h + C.pad); x.restore(); }
+    else { const t = document.createElement('canvas'); t.width = Math.ceil(w * 2); t.height = Math.ceil(h * 2); const tx = t.getContext('2d'); tx.drawImage(I, 0, 0, t.width, t.height); tx.globalCompositeOperation = 'source-in'; tx.fillStyle = '#FFFFFF'; tx.fillRect(0, 0, t.width, t.height);
+      x.save(); x.globalAlpha = .9; x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 10; x.drawImage(t, ax, b + (maxH - h), w, h); x.restore(); }
+    return;
+  }
+  const s = Math.min(46, maxH * .8); x.save(); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 10; x.font = 'italic 800 ' + s + 'px ' + CV.D; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+  const w1 = x.measureText('Check').width, w2 = x.measureText('Fit').width, ax = a - w1 - w2, y = b + maxH - s * .25;
+  if(modo === 'contorno'){ x.lineWidth = 2.5; x.strokeStyle = '#FFFFFF'; x.strokeText('Check', ax, y); x.strokeText('Fit', ax + w1, y); } else { x.fillStyle = '#FFFFFF'; x.fillText('Check', ax, y); x.fillStyle = modo === 'cor' ? '#A3E635' : '#FFFFFF'; x.fillText('Fit', ax + w1, y); } x.restore();
+}
+function pratoTexto(x, D, a, yBase, W, o){
+  /* desenha de baixo para cima: linha de calorias, itens (até 2 linhas), nome da refeição */
+  const sh = () => { x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = o.fig ? 16 : 10; x.shadowOffsetY = 2; };
+  x.save(); sh(); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; let y = yBase;
+  if(o.kcal && D.kcal > 0){
+    const kt = (D.soIA ? '~' : '') + D.kcal.toLocaleString('pt-BR') + ' kcal';
+    x.font = '800 ' + o.sK + 'px ' + CV.D; x.fillStyle = '#FFFFFF'; x.fillText(kt, a, y); let xx = a + x.measureText(kt).width + o.sK * .4;
+    const tag = D.selo || (D.ia ? '✨ estimativa por IA' : '');
+    if(tag){ x.font = '700 ' + Math.round(o.sK * .5) + 'px ' + CV.B; const tw = x.measureText(tag).width, ph = o.sK * .78, pw = tw + o.sK * .7;
+      x.save(); x.shadowBlur = 0; x.shadowOffsetY = 0; x.fillStyle = 'rgba(0,0,0,.38)'; icRR(x, xx, y - ph * .82, pw, ph, ph / 2); x.fill(); x.restore();
+      x.fillStyle = '#FFFFFF'; x.fillText(tag, xx + o.sK * .35, y - ph * .82 + ph * .66); }
+    if(D.selo && D.ia){ x.font = '600 ' + Math.round(o.sK * .42) + 'px ' + CV.B; x.fillStyle = 'rgba(255,255,255,.85)'; x.fillText('extras estimados por IA', a, y + o.sK * .62); }
+    y -= o.sK * 1.25;
+  }
+  const it = pratoItensTxt(D.itens);
+  if(it){ x.font = '600 ' + o.sI + 'px ' + CV.B; let L = cvLinhas(x, it, W, {s:o.sI, w:600}); if(L.length > 2){ L = L.slice(0, 2); L[1] = L[1].replace(/\s*\S*$/, '') + '…'; }
+    x.font = '600 ' + o.sI + 'px ' + CV.B; x.fillStyle = 'rgba(255,255,255,.95)'; L.slice().reverse().forEach(l => { x.fillText(l, a, y); y -= o.sI * 1.25; }); y -= o.sI * .15; }
+  x.font = '800 ' + o.sN + 'px ' + CV.D; x.fillStyle = '#FFFFFF'; const nm = D.nome.toUpperCase() + (D.hora ? '  ·  ' + D.hora : '');
+  x.letterSpacing = '2px'; x.fillText(nm, a, y); try{ x.letterSpacing = '0px'; }catch(e){}
+  x.restore(); return y - o.sN;
+}
+async function pratoPng(D, foto, o){
+  await postFonts(); if(PROX) await proImg(PROX);
+  if(o.modo === 'fig'){
+    const W = 1080, tmp = fgCanvas(W, 700), x = tmp.getContext('2d'); const topo = pratoTexto(x, D, 40, 560, W - 360, {kcal:o.kcal, sK:84, sI:40, sN:34, fig:1});
+    pratoLogo(x, W - 40, 470, 280, 110, o.logo); return fgCortar(tmp);
+  }
+  const W = 1080, H = 1920, cv = fgCanvas(W, H), x = cv.getContext('2d');
+  const img = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = foto; });
+  x.fillStyle = '#111'; x.fillRect(0, 0, W, H);
+  if(img){ const k = Math.max(W / img.width, H / img.height), iw = img.width * k, ih = img.height * k; x.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih); }
+  const g = x.createLinearGradient(0, H - 760, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.55, 'rgba(0,0,0,.35)'); g.addColorStop(1, 'rgba(0,0,0,.72)'); x.fillStyle = g; x.fillRect(0, H - 760, W, 760);
+  pratoTexto(x, D, 64, H - 150, W - 128, {kcal:o.kcal, sK:78, sI:38, sN:32});
+  pratoLogo(x, W - 60, 80, 300, 120, o.logo);
+  return cv;
+}
+async function pratoGerar(){
+  const P = S.prato; if(!P) return; const D = pratoDados(P.date, P.mid); if(!D){ S.prato = null; render(); return; }
+  if(P.modo === 'story' && !P.foto){ P.loading = false; P.url = null; render(); return; }
+  P.loading = true; P.erro = false; render();
+  try{ const cv = await pratoPng(D, P.foto, {modo:P.modo, kcal:P.kcal, logo:P.logo}); const blob = await cvBlob(cv), nome = 'Prato-' + slug(D.nome) + (P.modo === 'fig' ? '-figurinha' : '') + '.png';
+    let file = null; try{ file = new File([blob], nome, {type:'image/png'}); }catch(e){}
+    if(S.prato !== P) return; if(P.url) try{ URL.revokeObjectURL(P.url); }catch(e){}
+    Object.assign(P, {loading:false, blob, url:URL.createObjectURL(blob), nome, file, share:!!(file && navigator.canShare && navigator.canShare({files:[file]}))}); }
+  catch(e){ if(S.prato === P){ P.loading = false; P.erro = true; } }
+  render();
+}
+function pratoSheet(){
+  const P = S.prato; if(!P) return ''; const D = pratoDados(P.date, P.mid); if(!D) return '';
+  const ch = (act, v, cur, t) => `<button class="chip" data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${t}</button>`, clip = !!(navigator.clipboard && window.ClipboardItem);
+  const prev = P.loading ? '<p class="sub">Montando a imagem…</p>' : P.erro ? '<p class="lmsg">Não consegui montar a imagem neste aparelho.</p>' : !P.url ? '' : `<div class="row">
+      ${P.modo === 'fig' && clip ? '<button class="primary" id="pp-copy" data-act="pratocopy">Copiar figurinha</button>' : ''}
+      ${P.share ? `<button class="${P.modo === 'fig' && clip ? 'ghost' : 'primary'}" id="pp-share" data-act="pratoshare">${P.modo === 'fig' ? 'Salvar ou enviar' : 'Compartilhar'}</button>` : ''}
+      <a class="${P.share ? 'ghost' : 'primary'} relbtnl" href="${P.url}" download="${esc(P.nome)}" target="_blank" rel="noopener">${P.share ? 'Abrir imagem' : 'Baixar imagem'}</a></div>
+      <img class="semimg${P.modo === 'fig' ? ' adprev' : ''}" src="${P.url}" alt="Imagem do prato para postar">`;
+  return `<div class="sheetbg" data-act="pratofecha"></div><div class="sheet" role="dialog" aria-label="Postar prato"><div class="sheeth"><b>📸 ${esc(D.nome)}</b><button class="ghost" data-act="pratofecha">Fechar</button></div>
+    <div class="opts" style="padding:0 0 8px" role="group" aria-label="Formato">${ch('pratomodo', 'story', P.modo, 'Com a foto')}${ch('pratomodo', 'fig', P.modo, 'Figurinha sem fundo')}</div>
+    <p class="tip" style="margin:0 0 8px">${P.modo === 'fig' ? 'Só o texto e a logo, sem fundo. Toque em <b>Copiar figurinha</b>, abra os Stories, escolha a foto do prato e toque em <b>Colar</b>.' : 'Tire a foto do prato ou escolha da galeria. A foto não sai do seu celular.'}</p>
+    ${P.modo === 'story' ? `<label class="${P.foto ? 'ghost' : 'primary'} relbtnl" for="pp-foto" style="display:flex;justify-content:center;margin-bottom:8px">📷 ${P.foto ? 'Trocar foto' : 'Escolher ou tirar foto'}</label><input type="file" id="pp-foto" accept="image/*" hidden>` : ''}
+    <label class="prep" for="pp-k" style="margin:0 0 8px"><input type="checkbox" id="pp-k" data-act="pratok" ${P.kcal ? 'checked' : ''}> <span>Mostrar calorias</span></label>
+    <div class="opts" style="padding:0 0 8px" role="group" aria-label="Logo"><span class="sub" style="align-self:center">Logo:</span>${ch('pratologo', 'contorno', P.logo, 'Contorno')}${ch('pratologo', 'branca', P.logo, 'Branca')}${ch('pratologo', 'cor', P.logo, 'Colorida')}</div>
+    ${prev}</div>`;
+}
+function pratoAct(a, b){
+  if(a === 'pratoabre'){ const pref = S.prof.pratoPref || {}; S.prato = {date:b.dataset.d, mid:b.dataset.m, modo:pref.modo || 'story', kcal:pref.kcal !== false, logo:pref.logo || 'contorno', foto:null}; pratoGerar(); return true; }
+  const P = S.prato; if(!P) return true;
+  const guarda = () => { S.prof.pratoPref = {modo:P.modo, kcal:P.kcal, logo:P.logo}; saveProf(); };
+  if(a === 'pratofecha'){ if(P.foto) try{ URL.revokeObjectURL(P.foto); }catch(e){} S.prato = null; render(); return true; }
+  if(a === 'pratomodo'){ P.modo = b.dataset.v; guarda(); pratoGerar(); return true; }
+  if(a === 'pratologo'){ P.logo = b.dataset.v; guarda(); pratoGerar(); return true; }
+  if(a === 'pratok'){ P.kcal = !!b.checked; guarda(); pratoGerar(); return true; }
+  if(a === 'pratocopy'){ if(P.blob){ try{ navigator.clipboard.write([new ClipboardItem({'image/png':P.blob})]).then(() => toast('Figurinha copiada! Agora abra os Stories e cole.')).catch(() => toast('Não consegui copiar. Use Salvar ou enviar.')); }catch(e){ toast('Não consegui copiar. Use Salvar ou enviar.'); } } return true; }
+  if(a === 'pratoshare'){ if(P.file) navigator.share({files:[P.file]}).catch(() => {}); return true; }
+  return false;
+}
+document.addEventListener('change', e => { const t = e.target; if(t && t.id === 'pp-foto' && t.files && t.files[0] && S.prato){ const P = S.prato; if(P.foto) try{ URL.revokeObjectURL(P.foto); }catch(err){} P.foto = URL.createObjectURL(t.files[0]); pratoGerar(); } });
+
 /* ---------- Treino de musculação: ficha, modo treinar, descanso, recordes ---------- */
 const WD_LONG = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 const slug = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'ex';
@@ -6620,7 +6740,7 @@ function render(){
   setTimeout(grpConvitePendente, 0);
   document.getElementById('navbar').hidden = !(S.tab==='inicio'||S.tab==='evol');
   bnv.innerHTML=bnavHTML(); bnv.hidden=false; document.body.classList.add('hasnav'); document.body.classList.toggle('hab', ehHabitos());
-  app.innerHTML = ban + renewBanner() + (S.tab==='planos'?planosView():(S.tab==='perfil'||S.tab==='mais')?maisView():S.tab==='evol'?evolView():viewDay()) + plusSheet() + foodSheet() + iaeSheet() + celeHTML() + postSheet() + instSheet();
+  app.innerHTML = ban + renewBanner() + (S.tab==='planos'?planosView():(S.tab==='perfil'||S.tab==='mais')?maisView():S.tab==='evol'?evolView():viewDay()) + plusSheet() + foodSheet() + iaeSheet() + celeHTML() + postSheet() + pratoSheet() + instSheet();
   if(active){const el=document.getElementById(active); if(el && el.tagName==='INPUT') el.focus();}
 }
 
@@ -6752,7 +6872,7 @@ function mealCard(date,m){
   const ex=(r&&r.extras)||[];
   if(ex.length) h+=`<div class="extras">${ex.map((e,i)=>`<div class="extra"><b>${e.ia?'<span title="Estimativa da IA" aria-label="Estimativa da IA">✨ </span>':''}${esc(e.n)}</b><span class="num">${fmt(e.kcal)} kcal</span><button class="x" id="rx-${m.id}-${i}" data-act="rmextra" data-m="${m.id}" data-i="${i}" aria-label="Remover ${esc(e.n)}">✕</button></div>`).join('')}</div>`;
   h+=`<button class="primary fbtn" id="ia-${m.id}" data-act="iaeopen" data-m="${m.id}">✨ Estimar com IA (foto ou descrição)</button><button class="ghost fbtn" id="fb-${m.id}" data-act="foodopen" data-m="${m.id}">🔍 Buscar alimento na tabela TACO</button><form class="addx" data-m="${m.id}"><input id="xn-${m.id}" list="foods" placeholder="Comi algo fora do plano?" aria-label="Alimento extra" autocomplete="off"><input id="xk-${m.id}" inputmode="numeric" placeholder="kcal" aria-label="Calorias"><button type="submit">Somar</button></form>
-   <div class="mactions"><button class="ghost" id="all-${m.id}" data-act="mealall" data-m="${m.id}">Marcar tudo</button><button class="ghost ${r&&r.skip?'on':''}" id="skip-${m.id}" data-act="skip" data-m="${m.id}" aria-pressed="${!!(r&&r.skip)}">${r&&r.skip?'Pulei esta refeição':'Pulei'}</button>${r?`<button class="ghost" id="clr-${m.id}" data-act="clear" data-m="${m.id}">Limpar</button>`:''}</div>
+   ${pratoBtn(date,m,r)}<div class="mactions"><button class="ghost" id="all-${m.id}" data-act="mealall" data-m="${m.id}">Marcar tudo</button><button class="ghost ${r&&r.skip?'on':''}" id="skip-${m.id}" data-act="skip" data-m="${m.id}" aria-pressed="${!!(r&&r.skip)}">${r&&r.skip?'Pulei esta refeição':'Pulei'}</button>${r?`<button class="ghost" id="clr-${m.id}" data-act="clear" data-m="${m.id}">Limpar</button>`:''}</div>
   </div></div></section>`;
   return h;
 }
@@ -6925,6 +7045,7 @@ document.addEventListener('click',e=>{
   if(/^grp/.test(a) && grpAct(a,b)) return;
   if(a==='posttreinox'){ postAbrir(b.dataset.k, String(b.dataset.ini)); return; }
   if(/^post(dia|treino|close|m|share|modo|copy|pos|fig)$/.test(a)){ postAct(a,b); return; }
+  if(/^prato(abre|fecha|modo|logo|k|copy|share)$/.test(a)){ pratoAct(a,b); return; }
   if(/^mto(g|das)$/.test(a) && mealAct(a,b)) return;
   if(/^(cabre|ctroca|cextra)$/.test(a) && compactoAct(a,b)) return;
   if(/^iae/.test(a) && iaeAct(a,b)) return;
