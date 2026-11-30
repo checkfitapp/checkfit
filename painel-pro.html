@@ -69,6 +69,9 @@ th{font-size:12.5px;color:var(--mut);font-weight:600}
 .prev{background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0/16px 16px;border-radius:12px;padding:10px;display:grid;place-items:center}.prev img{max-height:120px}
 .pend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 0}
 .lkb{background:none;border:0;color:var(--mut);text-decoration:underline;font:inherit;font-size:13.5px;margin-top:10px;cursor:pointer;padding:0}
+.dia{position:relative}.dia.tl::after{content:'✎';position:absolute;top:-6px;right:-3px;font-size:11px;background:#fff;border-radius:50%;width:15px;height:15px;display:grid;place-items:center;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.ndia{color:var(--warn);font-weight:700}
+.tlt{display:block;font-size:11.5px;color:var(--warn);font-weight:700}
 .vz{background:var(--card);border:1px dashed var(--line);border-radius:18px;padding:24px;text-align:center;color:var(--mut)}
 .msg{color:var(--bad);font-weight:600;margin-top:8px}
 .bt:focus-visible,.ch:focus-visible,.pc:focus-visible{outline:3px solid var(--a);outline-offset:2px}
@@ -102,7 +105,7 @@ function demoPacs(tipo){
     const meta = 1500 + i * 120, agua = 2000 + (i % 3) * 500, dias = {}; let peso = 72 + i * 6;
     for(let k = 29; k >= sumiu; k--){ const dt = addD(hoje(), -k); if(rnd() > ad + .15) continue;
       const n = 5, ok = Math.min(n, Math.round(n * (ad + rnd() * .3 - .1))); peso -= rnd() * .12;
-      const treina = rnd() < ad * .9; dias[dt] = {k:Math.round(meta * (.75 + rnd() * .45)), ok, n, ag:Math.round(agua * (.5 + rnd() * .6)), p:k % 3 === 0 ? Math.round(peso * 10) / 10 : 0, tm:treina ? 40 + Math.round(rnd() * 40) : 0, tk:treina ? 250 + Math.round(rnd() * 250) : 0, t:treina ? [['Musculação'], ['Musculação', 'Esteira'], ['Corrida'], ['Beach tennis']][Math.floor(rnd() * 4)] : [], ex:rnd() < .25 ? 1 : 0}; }
+      const treina = rnd() < ad * .9, tl = k > 0 && rnd() < (1 - ad) * .9, nd = tl ? Math.max(0, ok - 1 - Math.floor(rnd() * 3)) : ok; dias[dt] = {nd, pd:tl ? Date.now() - Math.floor(rnd() * k) * 864e5 : 0, rt:tl ? 'depois' : 'dia', k:Math.round(meta * (.75 + rnd() * .45)), ok, n, ag:Math.round(agua * (.5 + rnd() * .6)), p:k % 3 === 0 ? Math.round(peso * 10) / 10 : 0, tm:treina ? 40 + Math.round(rnd() * 40) : 0, tk:treina ? 250 + Math.round(rnd() * 250) : 0, t:treina ? [['Musculação'], ['Musculação', 'Esteira'], ['Corrida'], ['Beach tennis']][Math.floor(rnd() * 4)] : [], ex:rnd() < .25 ? 1 : 0}; }
     return {id:'d' + i, nome, desde:addD(hoje(), -60 + i * 5), at:Date.now() - sumiu * 864e5, meta:{kcal:meta, agua, refeicoes:5}, peso:{ini:72 + i * 6, atual:Math.round(peso * 10) / 10}, dias};
   });
 }
@@ -113,11 +116,14 @@ function resumo(P){
   const ult7 = Array.from({length:7}, (_, i) => addD(td, i - 6)), reg7 = ult7.filter(d => D[d]);
   const med = (arr, f) => arr.length ? arr.reduce((a, d) => a + f(D[d]), 0) / arr.length : 0;
   const ades = reg7.length ? reg7.reduce((a, d) => a + (D[d].n ? D[d].ok / D[d].n : 0), 0) / 7 : 0;
+  const conhecido = reg7.some(d => D[d].nd != null), adesDia = reg7.length ? reg7.reduce((a, d) => a + (D[d].n ? (D[d].nd != null ? D[d].nd : D[d].ok) / D[d].n : 0), 0) / 7 : 0;
+  const tarde = reg7.filter(d => tardeDia(D[d])).length;
   const pesos = ks.filter(d => D[d].p > 0).map(d => D[d].p), pIni = (P.peso && P.peso.ini) || pesos[0] || null, pAt = (P.peso && P.peso.atual) || pesos[pesos.length - 1] || null;
   const treinos = reg7.filter(d => (D[d].tm || 0) > 0).length;
   const novo = !ks.length && difD(td, P.desde || td) < 3, est = novo ? 'n' : sem >= 3 ? 'b' : (sem >= 1 || ades < .5) ? 'w' : 'ok';
-  return {novo, ult, sem, ult7, reg7:reg7.length, ades, kcal:med(reg7, x => x.k), agua:med(reg7, x => x.ag), treinos, pIni, pAt, est};
+  return {conhecido, adesDia, tarde, novo, ult, sem, ult7, reg7:reg7.length, ades, kcal:med(reg7, x => x.k), agua:med(reg7, x => x.ag), treinos, pIni, pAt, est};
 }
+const tardeDia = x => !!x && ((x.nd != null && x.nd < x.ok) || x.rt === 'depois' || x.rt === 'compl');
 const nivel = d => { if(!d) return 0; const r = d.n ? d.ok / d.n : 0; return r >= .8 ? 3 : r >= .5 ? 2 : 1; };
 const semTxt = s => s >= 99 ? 'ainda sem registros' : s === 0 ? 'registrou hoje' : s === 1 ? 'último registro ontem' : 'há ' + s + ' dias sem registrar';
 const iniciais = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
@@ -134,11 +140,11 @@ function topo(){
 }
 function cartao(P){
   const R = resumo(P), t = R.est === 'n' ? ['t-n', 'Novo'] : R.est === 'ok' ? ['t-ok', 'Em dia'] : R.est === 'w' ? ['t-w', 'Atenção'] : ['t-b', 'Sumiu'];
-  const dias = R.ult7.map(d => { const x = (P.dias || {})[d], nv = nivel(x); return `<div class="dia d${nv}" title="${d}">${x ? Math.round((x.n ? x.ok / x.n : 0) * 100) + '%' : '–'}</div>`; }).join('');
+  const dias = R.ult7.map(d => { const x = (P.dias || {})[d], nv = nivel(x); return `<div class="dia d${nv}${tardeDia(x) ? ' tl' : ''}" title="${d}${tardeDia(x) ? ' · preenchido depois' : ''}">${x ? Math.round((x.n ? x.ok / x.n : 0) * 100) + '%' : '–'}</div>`; }).join('');
   const lab = R.ult7.map(d => `<span>${WD[new Date(d + 'T12:00').getDay()]}</span>`).join('');
   const dp = R.pIni && R.pAt ? R.pAt - R.pIni : null;
   const mt = [
-    ['Refeições no plano', Math.round(R.ades * 100) + '%'],
+    ['Refeições no plano' + (R.conhecido && Math.round(R.adesDia * 100) < Math.round(R.ades * 100) ? ` · <span class="ndia">${Math.round(R.adesDia * 100)}% no dia</span>` : ''), Math.round(R.ades * 100) + '%'],
     ['Kcal médias', R.kcal ? fmt(R.kcal) + (P.meta && P.meta.kcal ? ' / ' + fmt(P.meta.kcal) : '') : '–'],
     ['Água média', R.agua ? f1(R.agua / 1000) + ' L' : '–'],
     ['Treinos (7 dias)', R.treinos + (R.treinos === 1 ? ' dia' : ' dias')]];
@@ -149,7 +155,7 @@ function cartao(P){
 }
 function detalhe(P){
   const R = resumo(P), D = P.dias || {}, dias = Array.from({length:14}, (_, i) => addD(hoje(), -i));
-  const al = []; if(R.novo) al.push('Ligou agora e ainda não registrou nada.'); else if(R.sem >= 99) al.push('Ainda não registrou nada. Vale uma mensagem.'); else if(R.sem >= 3) al.push(`Está há ${R.sem} dias sem registrar. Vale uma mensagem.`); if(R.ades && R.ades < .5) al.push('Menos da metade das refeições no plano nos últimos 7 dias.'); if(P.meta && P.meta.agua && R.agua && R.agua < P.meta.agua * .7) al.push('Água abaixo de 70% da meta.');
+  const al = []; if(R.novo) al.push('Ligou agora e ainda não registrou nada.'); else if(R.sem >= 99) al.push('Ainda não registrou nada. Vale uma mensagem.'); else if(R.sem >= 3) al.push(`Está há ${R.sem} dias sem registrar. Vale uma mensagem.`); if(R.ades && R.ades < .5) al.push('Menos da metade das refeições no plano nos últimos 7 dias.'); if(P.meta && P.meta.agua && R.agua && R.agua < P.meta.agua * .7) al.push('Água abaixo de 70% da meta.'); if(R.tarde) al.push(R.tarde === 1 ? '1 dia da semana foi preenchido depois, não no próprio dia.' : R.tarde + ' dias da semana foram preenchidos depois, não no próprio dia.');
   const ex = Object.values(D).reduce((a, x) => a + (x.ex || 0), 0);
   return `<section class="det" id="det"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="av">${esc(iniciais(P.nome))}</span><div><h2>${esc(P.nome)}</h2><div style="color:var(--mut);font-size:13.5px">Acompanha desde ${new Date((P.desde || hoje()) + 'T12:00').toLocaleDateString('pt-BR')} · ${semTxt(R.sem)}</div></div><span class="sp" style="flex:1"></span><button class="bt" data-a="fechar">Fechar</button></div>
     ${st.conf === P.id ? `<div class="alr" style="background:var(--badb);color:var(--bad)">Remover ${esc(P.nome)}? A pessoa some do seu painel e, em 7 dias, o app dela volta para o CheckFit. Os registros continuam com ela.<div class="fl" style="margin:10px 0 0"><button class="bt p" style="background:var(--bad);border-color:var(--bad);color:#fff" data-a="remok" data-id="${esc(P.id)}">Remover</button><button class="bt" data-a="remno">Cancelar</button></div></div>` : ''}
@@ -157,7 +163,7 @@ function detalhe(P){
     <div class="ms" style="margin-top:12px"><div class="m"><b>${R.pIni ? f1(R.pIni) + ' kg' : '–'}</b><span>Peso no início</span></div><div class="m"><b>${R.pAt ? f1(R.pAt) + ' kg' : '–'}</b><span>Peso atual</span></div><div class="m"><b>${P.meta && P.meta.kcal ? fmt(P.meta.kcal) : '–'}</b><span>Meta de kcal do plano</span></div><div class="m"><b>${ex}</b><span>Refeições fora do plano (30 dias)</span></div></div>
     <div class="tw"><table><thead><tr><th>Dia</th><th>Refeições</th><th>Kcal</th><th>Água</th><th>Peso</th><th>Treino</th></tr></thead><tbody>
     ${dias.map(d => { const x = D[d], dt = new Date(d + 'T12:00'); const nm = dt.toLocaleDateString('pt-BR', {weekday:'short', day:'2-digit', month:'2-digit'});
-      return x ? `<tr><td>${esc(nm)}</td><td>${x.ok}/${x.n}</td><td>${fmt(x.k)}</td><td>${f1(x.ag / 1000)} L</td><td>${x.p ? f1(x.p) : '–'}</td><td>${x.tm ? esc((x.t || []).join(', ') || 'Treino') + ' · ' + x.tm + ' min' : '–'}</td></tr>`
+      return x ? `<tr><td>${esc(nm)}${tardeDia(x) ? `<span class="tlt" title="Preenchido depois">✎ ${x.pd ? 'em ' + new Date(x.pd).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) : 'depois'}</span>` : ''}</td><td>${x.ok}/${x.n}${x.nd != null && x.nd < x.ok ? ` <small class="ndia">(${x.nd} no dia)</small>` : ''}</td><td>${fmt(x.k)}</td><td>${f1(x.ag / 1000)} L</td><td>${x.p ? f1(x.p) : '–'}</td><td>${x.tm ? esc((x.t || []).join(', ') || 'Treino') + ' · ' + x.tm + ' min' : '–'}</td></tr>`
         : `<tr><td>${esc(nm)}</td><td colspan="5" style="text-align:left;color:var(--mut)">sem registro</td></tr>`; }).join('')}
     </tbody></table></div>
     ${st.conf === P.id ? '' : `<button class="bt" style="margin-top:14px;color:var(--bad)" data-a="rem" data-id="${esc(P.id)}">Remover da minha lista</button>`}</section>`;
@@ -202,7 +208,7 @@ function painel(){
     ${sel ? detalhe(sel) : ''}
     <div class="fl" style="margin-top:14px">${ch('todos', 'Todos')}${ch('atencao', 'Precisam de atenção')}${ch('emdia', 'Em dia')}</div>
     ${n ? `<div class="lista">${F.map(x => cartao(x.p)).join('') || '<div class="vz">Ninguém nesse filtro.</div>'}</div>` : `<div class="vz">Ainda não tem ninguém ligado. Use o link ou o QR acima para convidar seus ${st.pro.tipo === 'nutri' ? 'pacientes' : 'alunos'}.</div>`}
-    <p style="color:var(--mut);font-size:13px;margin-top:18px">Os quadrados mostram a porcentagem das refeições marcadas no plano em cada um dos últimos 7 dias. Os dados chegam quando o ${st.pro.tipo === 'nutri' ? 'paciente' : 'aluno'} registra algo no app.</p></main>`;
+    <p style="color:var(--mut);font-size:13px;margin-top:18px">Os quadrados mostram a porcentagem das refeições marcadas no plano em cada um dos últimos 7 dias. O ✎ indica dia preenchido depois, e não no próprio dia. Os dados chegam quando o ${st.pro.tipo === 'nutri' ? 'paciente' : 'aluno'} registra algo no app.</p></main>`;
 }
 function login(){
   return `<div class="login"><h2>Painel do profissional</h2><p style="color:var(--mut)">Entre com o e-mail cadastrado no CheckFit.</p>

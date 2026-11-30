@@ -907,6 +907,7 @@ function regResumo(dates){
 }
 function save(date){
   try{ grpAgenda(); }catch(e){}
+  try{ proMarcaDia(date); }catch(e){}
   try{ proAgenda(); }catch(e){}
   clearTimeout(S.timers[date]);
   if(S.days[date] && !S.days[date]._h){ S.days[date]._t=Date.now(); try{ regMarca(date); }catch(e){} try{ cofreGuardar(date); }catch(e){} }
@@ -6174,8 +6175,8 @@ const proComp = () => !!(PROX && !S.proRem && S.prof.pro && S.prof.pro.comp && S
 function proAgenda(){ if(!proComp()) return; clearTimeout(PRO_T); PRO_T = setTimeout(() => proSync(), 15000); }
 function proDiario(){ try{ if(proComp() && localStorage.getItem('cf-pro-env') !== today()) proAgenda(); }catch(e){} }
 function proDia(dt){
-  const c = dayCalc(dt), d = S.days[dt] || {};
-  return {k:Math.round(c.kcal), ok:c.ok, n:PLAN.length, ag:Math.round(c.water), p:+d.peso || 0, tm:Math.round(c.tr.min), tk:Math.round(c.tr.kcal),
+  const c = dayCalc(dt), d = S.days[dt] || {}, okIds = c.meals.filter(x => x.c.status === 'ok').map(x => x.m.id);
+  return {rt:(typeof regTipo === 'function' ? regTipo(d) : null) || '', nd:Array.isArray(d.noDia) ? okIds.filter(id => d.noDia.includes(id)).length : null, pd:d.depois || 0, k:Math.round(c.kcal), ok:c.ok, n:PLAN.length, ag:Math.round(c.water), p:+d.peso || 0, tm:Math.round(c.tr.min), tk:Math.round(c.tr.kcal),
     t:c.tr.list.map(t => (ACTS[t.t] || {}).n || 'Atividade').slice(0, 3), ex:c.extras.length};
 }
 function proDados(){
@@ -6351,6 +6352,16 @@ function proTiraFundo(x, W, H){
   let n = 0; while(pilha.length){ const k = pilha.pop(); if(vis[k]) continue; vis[k] = 1; const i = k * 4; if(!br(i)) continue; p[i + 3] = 0; n++;
     const xx = k % W, yy = (k / W) | 0; if(xx > 0) pilha.push(k - 1); if(xx < W - 1) pilha.push(k + 1); if(yy > 0) pilha.push(k - W); if(yy < H - 1) pilha.push(k + W); }
   if(n < W * H * .05) return false; x.putImageData(d, 0, 0); return true;
+}
+
+/* marca quais refeições foram marcadas no próprio dia (até 4h da manhã seguinte) e quando o dia foi completado depois */
+const PRO_MARCA_INI = '2026-11-30';
+function proMarcaDia(date){
+  const d = S.days[date]; if(!d || !PLAN || !PLAN.length) return;
+  const ok = PLAN.filter(m => mealCalc(m, (d.meals || {})[m.id]).status === 'ok').map(m => m.id);
+  const fim = parse(date).getTime() + 28 * 3600 * 1000, agora = Date.now();
+  if(agora <= fim){ const u = [...new Set([...(d.noDia || []), ...ok])]; if(!d.noDia || u.length !== d.noDia.length) d.noDia = u; }
+  else { if(!('noDia' in d)){ if(date < PRO_MARCA_INI) return; d.noDia = []; } if(ok.some(id => !d.noDia.includes(id)) && !d.depois) d.depois = agora; }
 }
 
 /* ---------- Postar prato (v60): foto da refeição com nome, itens, calorias e a logo do profissional (sem fundo) ---------- */
