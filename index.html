@@ -745,6 +745,8 @@ html.pwa .wrap{position:fixed;top:0;bottom:0;left:0;right:0;overflow-y:auto;over
 .logo .pro-nm small{font-family:var(--body);font-weight:600;font-size:11px;color:var(--muted);letter-spacing:0}
 .pro-lg{display:grid;place-items:center;padding:6px 0}
 .pro-lg img{display:block;width:100%;max-width:320px;max-height:200px;object-fit:contain}
+.prv-lg{background:repeating-conic-gradient(#e5e7eb 0 25%,#fff 0 50%) 0/16px 16px;border-radius:12px;padding:10px;display:grid;place-items:center;margin-bottom:8px}.prv-lg img{max-height:110px;max-width:100%}
+.prv-fb{display:flex;align-items:center;justify-content:center;cursor:pointer;width:100%;box-sizing:border-box}
 .pro-ls{margin:6px 0 0;padding-left:20px}.pro-ls li{margin:3px 0}
 .pro-in{width:100%;min-height:48px;font-size:20px;font-weight:700;letter-spacing:2px;text-transform:uppercase;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--fg)}
 .pro-row{display:flex;gap:10px;flex-wrap:wrap}.pro-row>button{flex:1 1 140px}
@@ -1265,7 +1267,7 @@ function adminView(){
   </section>`;
   if(!fl.length) h += `<section class="card"><p class="sub" style="margin:0">${rows.length ? 'Nenhum cliente nesse filtro.' : 'Ainda não há clientes. Quando alguém criar conta, aparece aqui.'}</p></section>`;
   fl.forEach(r => { h += clientCard(r); });
-  h += proAdmCard() + configCard() + logCard();
+  h += proAdmCard() + proPrevCard() + configCard() + logCard();
   return h;
 }
 function clientCard(r){
@@ -6097,7 +6099,8 @@ function proTopo(){
 function proAplica(){ proTema(); proTopo(); proCores(); if(PROX && !PROX._claroOk){ const P = PROX; proImg(P).then(() => { proClaro(P); if(PROX === P){ const h = document.querySelector('h1.logo'); if(h) h.dataset.pro = ''; proTopo(); if(S.tab === 'mais' && S.maisSec === 'pro') render(); } }); } }
 /* chamado a cada render: confere se o código do perfil bate com a marca carregada */
 function proVerifica(){
-  if(!S.user){ if(PROX){ PROX = null; proCache(null); } proAplica(); return; }
+  if(!S.user){ PRO_PREVIA = null; if(PROX){ PROX = null; proCache(null); } proAplica(); return; }
+  if(PRO_PREVIA){ PROX = PRO_PREVIA; proAplica(); return; }
   if(!S.profOk){ proAplica(); return; }
   const c = proCod();
   try{ const conv = localStorage.getItem('cf-pro-conv'); if(conv){ localStorage.removeItem('cf-pro-conv'); if(!c){ S.proIn = conv; S.proPrev = null; S.proMsg = ''; S.tab = 'mais'; S.maisSec = 'pro'; S.mode = 'app'; setTimeout(() => { proAct('probusca'); }, 0); } } }catch(e){}
@@ -6179,7 +6182,7 @@ function proTile(x, a, b, h){
 }
 const proNomePdf = () => PROX ? PROX.nome : 'CheckFit';
 /* ---------- resumo enviado ao profissional (só se o cliente autorizou) ---------- */
-const proComp = () => !!(PROX && !S.proRem && S.prof.pro && S.prof.pro.comp && S.user && FS);
+const proComp = () => !!(PROX && !PRO_PREVIA && !S.proRem && S.prof.pro && S.prof.pro.comp && S.user && FS);
 function proAgenda(){ if(!proComp()) return; clearTimeout(PRO_T); PRO_T = setTimeout(() => proSync(), 15000); }
 function proDiario(){ try{ if(proComp() && localStorage.getItem('cf-pro-env') !== today()) proAgenda(); }catch(e){} }
 function proDia(dt){
@@ -6842,6 +6845,47 @@ function proExtra(dt, c){
 function proBio(){
   return bioList().slice(-6).map(x => { const b = {...x.b}; delete b.imp; return {d:x.d, ...b}; });
 }
+
+/* ---------- Prévia com a logo de um profissional: só neste aparelho e só para gravar a demonstração (não grava nada no servidor) ---------- */
+let PRO_PREVIA = null;
+const prvSt = () => A.prv = A.prv || {nome:'', tipo:'nutri', titulo:'', cor:'#16A34A', logo:'', msg:''};
+function proPrevCard(){
+  const V = prvSt();
+  if(PRO_PREVIA) return `<section class="card sum" id="adm-prv"><h2>Prévia com logo</h2><p style="margin:6px 0 10px">A prévia de <b>${esc(PRO_PREVIA.nome)}</b> está aberta neste aparelho.</p><div class="pro-row"><button class="primary" data-act="prvver">Ver o app com a marca</button><button class="ghost" id="prv-sai" data-act="prvsai">Sair da prévia</button></div></section>`;
+  return `<section class="card sum" id="adm-prv"><h2>Prévia com logo</h2><p class="sub" style="margin:4px 0 10px">Para gravar a demonstração com a marca de um profissional. Fica só neste aparelho e não cria código nem cadastro. Recarregar o app também sai da prévia.</p>
+    <label class="bf" for="prv-nome"><span>Nome que aparece no app</span><input id="prv-nome" maxlength="40" value="${esc(V.nome)}" placeholder="Ex.: Dra. Ana Lima" autocomplete="off"></label>
+    <div class="bgrid" style="margin-top:10px"><label class="bf" for="prv-tipo"><span>Tipo</span><select id="prv-tipo"><option value="nutri"${V.tipo === 'nutri' ? ' selected' : ''}>Nutricionista</option><option value="personal"${V.tipo === 'personal' ? ' selected' : ''}>Personal</option><option value="outro"${V.tipo === 'outro' ? ' selected' : ''}>Outro</option></select></label>
+    <label class="bf" for="prv-cor"><span>Cor da marca</span><input id="prv-cor" type="color" value="${esc(V.cor)}" style="padding:4px"></label></div>
+    <label class="bf" for="prv-tit" style="margin-top:10px"><span>Título <small>opcional</small></span><input id="prv-tit" maxlength="40" value="${esc(V.titulo)}" placeholder="Ex.: Nutricionista · CRN 0000" autocomplete="off"></label>
+    <div style="margin-top:10px">${V.logo ? `<div class="prv-lg"><img src="${V.logo}" alt="Logo escolhida"></div>` : ''}<label class="ghost prv-fb" for="prv-file">${V.logo ? 'Trocar logo' : 'Escolher logo'}<input id="prv-file" type="file" accept="image/*" hidden></label></div>
+    <p class="tip" style="margin:8px 0">PNG com fundo transparente fica melhor. Fundo branco é tirado sozinho.</p>
+    ${V.msg ? `<p class="iae-msg" role="alert">${esc(V.msg)}</p>` : ''}
+    <button class="primary" id="prv-abre" data-act="prvabre" style="width:100%">Abrir prévia</button></section>`;
+}
+function prvLer(){ const V = prvSt(), g = id => (document.getElementById(id) || {}).value; const n = g('prv-nome'); if(n != null){ V.nome = n.trim(); V.tipo = g('prv-tipo') || 'nutri'; V.cor = g('prv-cor') || V.cor; V.titulo = (g('prv-tit') || '').trim(); } }
+function prvLogo(file){
+  return new Promise((ok, no) => { const url = URL.createObjectURL(file), i = new Image();
+    i.onload = () => { const k = Math.min(1, 600 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k);
+      const x = c.getContext('2d'); x.drawImage(i, 0, 0, c.width, c.height); try{ proTiraFundo(x, c.width, c.height); }catch(e){} URL.revokeObjectURL(url); ok(c.toDataURL('image/png')); };
+    i.onerror = () => { URL.revokeObjectURL(url); no(new Error('img')); }; i.src = url; });
+}
+function prvAbre(){
+  const V = prvSt(); prvLer(); V.msg = '';
+  if(V.nome.length < 2){ V.msg = 'Escreva o nome do profissional.'; render(); return; }
+  if(!V.logo){ V.msg = 'Escolha a logo.'; render(); return; }
+  PRO_PREVIA = {cod:'PREVIA', nome:V.nome, tipo:V.tipo, titulo:V.titulo, logo:V.logo, marca:V.logo, ...proDeriva(V.cor), previa:1};
+  PROX = PRO_PREVIA; S.mode = 'app'; S.tab = 'inicio'; S.maisSec = null; render(); window.scrollTo(0, 0);
+  toast('Prévia aberta. Para sair: Painel › Prévia com logo, ou recarregue o app.');
+}
+function prvSai(){ PRO_PREVIA = null; PROX = null; try{ const c = JSON.parse(localStorage.getItem('cf-pro') || 'null'); if(c && c.cod && c.cod === proCod()) PROX = c; }catch(e){} render(); toast('Prévia encerrada.'); }
+function prvAct(a){
+  if(a === 'prvabre'){ prvAbre(); return true; }
+  if(a === 'prvsai'){ prvSai(); return true; }
+  if(a === 'prvver'){ S.mode = 'app'; S.tab = 'inicio'; render(); window.scrollTo(0, 0); return true; }
+  return false;
+}
+document.addEventListener('change', async e => { const t = e.target; if(!t || t.id !== 'prv-file') return; const f = t.files && t.files[0]; t.value = ''; if(!f) return; prvLer();
+  try{ prvSt().logo = await prvLogo(f); prvSt().msg = ''; }catch(er){ prvSt().msg = 'Não consegui abrir essa imagem.'; } render(); });
 
 /* ---------- Treino de musculação: ficha, modo treinar, descanso, recordes ---------- */
 const WD_LONG = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
@@ -7513,6 +7557,7 @@ document.addEventListener('click',e=>{
   if(a==='delyes'){deleteAccount(); return;}
   if(a==='afilter'){A.f=b.dataset.v; render(); return;}
   if(/^proadm(ok|no|on|off)$/.test(a)){ proAdmAct(a,b); return; }
+  if(/^prv(abre|sai|ver)$/.test(a)){ prvAct(a); return; }
   if(/^(relper|relnav|relsem|relrap|rimgshare)$/.test(a) && relPerAct(a,b)) return;
   if(a==='rel'){S.relPer='mes'; S.mode='rel'; S.relPdf=null; S.pdfNome=null; render(); window.scrollTo(0,0); return;}
   if(a==='bioiadesfaz'){bioIALimpa(); render(); return;}
