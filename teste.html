@@ -1895,7 +1895,7 @@ function pdfMede(fn){ const D = pdfMede.D || (pdfMede.D = new PdfDoc()); if(D.f 
 function pdfRender(rep){
   const full = PG.W - 2 * PG.M, hd = rep.querySelector('.rh'), ft = rep.querySelector('.rf');
   const titulo = hd && hd.querySelector('h1') ? hd.querySelector('h1').textContent.trim() : 'Relatório', nome = hd && hd.querySelector('.rmeta') ? hd.querySelector('.rmeta').textContent.split('·')[0].trim() : '';
-  const cab = D => { D.font(18, true); D.x.fillStyle = PDFC.accent; D.x.fillText(proNomePdf(), PG.M, D.y + 18); try{ const LI = PROX && (PROX._imgL || PROX._img); if(LI){ const lh = 70, lw = Math.min(lh * LI.width / LI.height, 220); D.x.drawImage(LI, PG.W - PG.M - lw, D.y, lw, lh); } }catch(e){} D.y += 28;
+  const cab = D => { D.font(18, true); D.x.fillStyle = PDFC.accent; D.x.fillText(proNomePdf(), PG.M, D.y + 18); try{ const LI = PROX && (PROX._limpoCv || PROX._imgL || PROX._img); if(LI){ const lh = 70, lw = Math.min(lh * LI.width / LI.height, 220); D.x.drawImage(LI, PG.W - PG.M - lw, D.y, lw, lh); } }catch(e){} D.y += 28;
     if(hd){ D.para(titulo, {size:28, bold:true, after:2}); hd.querySelectorAll('.rmeta').forEach(m => D.para(m.textContent.replace(/\s+/g, ' ').trim(), {size:15, color:PDFC.muted, after:0})); }
     D.y += 8; D.hline(PDFC.accent, 3); D.y += 10; };
   const cabCurto = D => { D.font(15, true); D.x.fillStyle = PDFC.accent; D.x.fillText(proNomePdf(), PG.M, D.y + 15); const w0 = D.x.measureText(proNomePdf() + '  ').width; D.font(15); D.x.fillStyle = PDFC.muted;
@@ -6140,10 +6140,10 @@ const IC0 = {navy:IC.navy, navy2:IC.navy2, lime:IC.lime}, PDFC0 = PDFC.accent;
 function proCores(){ proCoresArte(); const P = PROX; Object.assign(IC, P && P.rel ? P.rel : IC0); PDFC.accent = P && P.claro ? P.claro.brand : PDFC0; }
 /* marca no cabeçalho das imagens: logo do profissional num quadro branco, no lugar de "CheckFit" */
 function icMarca(x, a, b, sz, tx, ty, s){
-  const P = PROX, I = P && (P._imgL || P._img);
+  const P = PROX; if(P && !P._claroOk) proClaro(P); const I = P && (P._claroCv || P._imgL || P._img);
   if(!I){ icLogo(x, a, b, sz); icT(x, 'Check', tx, ty, {s, w:800, h:1, c:'#fff'}); const w = x.measureText('Check').width; icT(x, 'Fit', tx + w, ty, {s, w:800, h:1, c:IC.lime}); return; }
-  const th = sz * 1.15, pad = th * .1, ih = th - pad * 2, iw = Math.min(ih * I.width / I.height, sz * 3.4), y0 = b - sz * .05;
-  x.save(); x.fillStyle = '#FFFFFF'; icRR(x, a, y0, iw + pad * 2, th, th * .2); x.fill(); x.drawImage(I, a + pad, y0 + pad, iw, ih); x.restore();
+  const th = sz * 1.2, iw = Math.min(th * I.width / I.height, sz * 3.6), ih = iw * I.height / I.width, y0 = b - sz * .1 + (th - ih) / 2;
+  x.save(); x.drawImage(I, a, y0, iw, ih); x.restore();
 }
 /* paleta das artes de compartilhar (cartão, adesivo, figurinhas): os verdes viram as cores do profissional */
 const CVP0 = {...CVP}, CV0 = {lime:CV.lime, lime2:CV.lime2, green:CV.green};
@@ -6331,10 +6331,11 @@ function proClaro(P){
   if(P._claroOk) return; P._claroOk = 1; const I = P._imgL || P._img; if(!I) return;
   try{ const c = document.createElement('canvas'), k = Math.min(1, 700 / Math.max(I.width, I.height)); c.width = Math.round(I.width * k); c.height = Math.round(I.height * k); const x = c.getContext('2d'); x.drawImage(I, 0, 0, c.width, c.height);
     if(proTiraFundo(x, c.width, c.height)) P._limpo = c.toDataURL('image/png');
+    try{ const lc = document.createElement('canvas'); lc.width = c.width; lc.height = c.height; lc.getContext('2d').drawImage(c, 0, 0); P._limpoCv = lc; }catch(e){}
     const d = x.getImageData(0, 0, c.width, c.height), p = d.data; let mud = 0;
     for(let i = 0; i < p.length; i += 4){ if(p[i + 3] < 20) continue; const r = p[i], g = p[i + 1], b = p[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0, lum = (.3 * r + .59 * g + .11 * b) / 255;
       if(lum < .42 && !(sat > .55 && mx > 150)){ p[i] = p[i + 1] = p[i + 2] = 255; mud++; } }
-    if(mud){ x.putImageData(d, 0, 0); P._claro = c.toDataURL('image/png'); } }catch(e){}
+    if(mud) x.putImageData(d, 0, 0); P._claroCv = c; if(mud) P._claro = c.toDataURL('image/png'); }catch(e){}
 }
 function proLogoHTML(P, peq){
   const src = P._limpo || esc(P.logo || P.marca || ''), alt = peq ? '' : esc(P.nome || '');
