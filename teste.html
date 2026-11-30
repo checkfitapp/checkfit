@@ -730,11 +730,14 @@ html.pwa .wrap{position:fixed;top:0;bottom:0;left:0;right:0;overflow-y:auto;over
 .pro-ped{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
 .pro-it{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:10px 0}
 .pro-lgm{width:44px;height:44px;border-radius:10px;background:#fff;box-shadow:0 0 0 1px var(--line);display:grid;place-items:center;overflow:hidden;flex:none}.pro-lgm img{max-width:90%;max-height:90%}
-.logo .pro-bd{width:40px;height:40px;border-radius:11px;overflow:hidden;flex:none;display:grid;place-items:center;box-shadow:0 0 0 1px var(--line)}
+.logo .pro-bd{width:68px;height:50px;flex:none;display:grid;place-items:center}
 .logo .pro-bd img{width:100%;height:100%;object-fit:contain}
+.pro-es{display:none!important}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pro-es{display:block!important}:root:not([data-theme="light"]) .pro-cl{display:none!important}}
+:root[data-theme="dark"] .pro-es{display:block!important}:root[data-theme="dark"] .pro-cl{display:none!important}
 .logo .pro-nm{font-family:var(--display);font-style:normal;font-weight:800;font-size:19px;letter-spacing:-.3px;line-height:1.05;display:flex;flex-direction:column;color:var(--brand)}
 .logo .pro-nm small{font-family:var(--body);font-weight:600;font-size:11px;color:var(--muted);letter-spacing:0}
-.pro-lg{border-radius:18px;overflow:hidden;display:grid;place-items:center;padding:14px;box-shadow:0 0 0 1px var(--line)}
+.pro-lg{display:grid;place-items:center;padding:6px 0}
 .pro-lg img{display:block;width:100%;max-width:320px;max-height:200px;object-fit:contain}
 .pro-ls{margin:6px 0 0;padding-left:20px}.pro-ls li{margin:3px 0}
 .pro-in{width:100%;min-height:48px;font-size:20px;font-weight:700;letter-spacing:2px;text-transform:uppercase;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--fg)}
@@ -6079,10 +6082,10 @@ function proTopo(){
   if(PRO_TOPO0 == null) PRO_TOPO0 = h.innerHTML;
   const P = PROX, k = P ? P.cod : '';
   if((h.dataset.pro || '') === k) return;
-  h.innerHTML = P ? `<span class="pro-bd" style="background:${esc(P.fundo || '#fff')}"><img src="${esc(P.marca || P.logo || '')}" alt=""></span><span class="pro-nm">${esc(P.nome)}<small>com CheckFit</small></span>` : PRO_TOPO0;
+  h.innerHTML = P ? `<span class="pro-bd">${proLogoHTML(P, 1)}</span><span class="pro-nm">${esc(P.nome)}<small>com CheckFit</small></span>` : PRO_TOPO0;
   h.dataset.pro = k; h.setAttribute('aria-label', P ? P.nome : 'CheckFit');
 }
-function proAplica(){ proTema(); proTopo(); proCores(); if(PROX) proImg(PROX); }
+function proAplica(){ proTema(); proTopo(); proCores(); if(PROX && !PROX._claroOk){ const P = PROX; proImg(P).then(() => { proClaro(P); if(PROX === P){ const h = document.querySelector('h1.logo'); if(h) h.dataset.pro = ''; proTopo(); if(S.tab === 'mais' && S.maisSec === 'pro') render(); } }); } }
 /* chamado a cada render: confere se o código do perfil bate com a marca carregada */
 function proVerifica(){
   if(!S.user){ if(PROX){ PROX = null; proCache(null); } proAplica(); return; }
@@ -6201,7 +6204,7 @@ function proCard(){
     const env = S.proEnv ? 'Resumo enviado hoje às ' + new Date(S.proEnv).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}) : (pr.comp ? 'O resumo é enviado sozinho sempre que você registra algo.' : '');
     if(rem) return rem;
     if(!proAceito()) return `<section class="card" id="pro-card"><h2>Aguardando ${esc(P.nome)}</h2><p style="margin:8px 0 12px">Seu pedido foi enviado. Assim que ${esc(P.nome)} aceitar, o app é liberado e passa a enviar o resumo dos seus registros.</p><button class="ghost" id="pro-desl-ok" data-act="prodeslok">Cancelar pedido</button></section>`;
-    return `<section class="card pro-c" id="pro-card"><div class="pro-lg" style="background:${esc(P.fundo || '#fff')}"><img src="${esc(P.logo || P.marca)}" alt="${esc(P.nome)}"></div>
+    return `<section class="card pro-c" id="pro-card"><div class="pro-lg">${proLogoHTML(P)}</div>
       <h2 style="margin-top:12px">${esc(P.nome)}</h2><div class="sub">${esc(P.titulo || proTipoTxt(P))} · ligado desde ${dCurta(pr.desde || today())}</div>
       <p class="tip" style="margin:10px 0 0">O app está com as cores e a marca de ${esc(P.nome)}. As figurinhas de treino e do resumo do dia também saem com a logo.</p></section>
      <section class="card"><h2>O que ${esc(P.nome)} vê</h2>
@@ -6214,7 +6217,7 @@ function proCard(){
       : `<button class="ghost" id="pro-desl" data-act="prodesl">Desligar deste profissional</button>`}</section>`;
   }
   const V = S.proPrev;
-  if(V) return `<section class="card pro-c" id="pro-card"><div class="pro-lg" style="background:${esc(V.fundo || '#fff')}"><img src="${esc(V.logo || V.marca)}" alt="${esc(V.nome)}"></div>
+  if(V) return `<section class="card pro-c" id="pro-card"><div class="pro-lg">${proLogoHTML(V)}</div>
      <h2 style="margin-top:12px">${esc(V.nome)}</h2><div class="sub">${esc(V.titulo || proTipoTxt(V))}</div>
      <p style="margin:12px 0 6px">Ao ligar, o app fica com a marca de ${esc(V.nome)} e ${V.tipo === 'nutri' ? 'ela' : 'ele'} passa a ver um resumo dos seus registros:</p>
      <ul class="pro-ls"><li>Refeições marcadas e calorias</li><li>Água, peso e treinos</li><li>Últimos 30 dias</li></ul>
@@ -6319,6 +6322,35 @@ function proBloqueio(){
 }
 
 function proToken(){ const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, v => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v % 56]).join(''); }
+
+/* o convite do link só vale para quem chegou pelo link: se a pessoa digitar o código, o convite guardado é descartado */
+document.addEventListener('input', e => { if(e.target && e.target.id === 'pro-cod'){ try{ localStorage.removeItem('cf-pro-convc'); }catch(err){} } });
+
+/* logo sem fundo: no tema escuro usa uma cópia em que as partes escuras viram brancas */
+function proClaro(P){
+  if(P._claroOk) return; P._claroOk = 1; const I = P._imgL || P._img; if(!I) return;
+  try{ const c = document.createElement('canvas'), k = Math.min(1, 700 / Math.max(I.width, I.height)); c.width = Math.round(I.width * k); c.height = Math.round(I.height * k); const x = c.getContext('2d'); x.drawImage(I, 0, 0, c.width, c.height);
+    if(proTiraFundo(x, c.width, c.height)) P._limpo = c.toDataURL('image/png');
+    const d = x.getImageData(0, 0, c.width, c.height), p = d.data; let mud = 0;
+    for(let i = 0; i < p.length; i += 4){ if(p[i + 3] < 20) continue; const r = p[i], g = p[i + 1], b = p[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0, lum = (.3 * r + .59 * g + .11 * b) / 255;
+      if(lum < .42 && !(sat > .55 && mx > 150)){ p[i] = p[i + 1] = p[i + 2] = 255; mud++; } }
+    if(mud){ x.putImageData(d, 0, 0); P._claro = c.toDataURL('image/png'); } }catch(e){}
+}
+function proLogoHTML(P, peq){
+  const src = P._limpo || esc(P.logo || P.marca || ''), alt = peq ? '' : esc(P.nome || '');
+  return P._claro ? `<img class="pro-im pro-cl" src="${src}" alt="${alt}"><img class="pro-im pro-es" src="${P._claro}" alt="${alt}">` : `<img class="pro-im" src="${src}" alt="${alt}">`;
+}
+
+/* se a logo veio com fundo branco (sem transparência), apaga o branco que encosta nas bordas */
+function proTiraFundo(x, W, H){
+  const d = x.getImageData(0, 0, W, H), p = d.data, br = i => p[i + 3] > 200 && p[i] > 235 && p[i + 1] > 235 && p[i + 2] > 235;
+  const cant = [0, (W - 1) * 4, (H - 1) * W * 4, ((H - 1) * W + W - 1) * 4]; if(cant.filter(br).length < 3) return false;
+  const vis = new Uint8Array(W * H), pilha = [];
+  for(let x0 = 0; x0 < W; x0++){ pilha.push(x0, (H - 1) * W + x0); } for(let y0 = 0; y0 < H; y0++){ pilha.push(y0 * W, y0 * W + W - 1); }
+  let n = 0; while(pilha.length){ const k = pilha.pop(); if(vis[k]) continue; vis[k] = 1; const i = k * 4; if(!br(i)) continue; p[i + 3] = 0; n++;
+    const xx = k % W, yy = (k / W) | 0; if(xx > 0) pilha.push(k - 1); if(xx < W - 1) pilha.push(k + 1); if(yy > 0) pilha.push(k - W); if(yy < H - 1) pilha.push(k + W); }
+  if(n < W * H * .05) return false; x.putImageData(d, 0, 0); return true;
+}
 
 /* ---------- Postar prato (v60): foto da refeição com nome, itens, calorias e a logo do profissional (sem fundo) ---------- */
 function pratoBtn(date, m, r){

@@ -20,7 +20,7 @@ button{font:inherit;cursor:pointer}
 .wrap{max-width:1080px;margin:auto;padding:0 16px 40px}
 .top{background:var(--fundo);color:#fff}
 .top .wrap{display:flex;align-items:center;gap:14px;padding-top:14px;padding-bottom:14px}
-.top .lg{width:64px;height:64px;border-radius:14px;overflow:hidden;background:#fff;padding:5px;flex:none;box-shadow:0 0 0 2px var(--a)}
+.top .lg{width:84px;height:64px;flex:none;display:grid;place-items:center}.top .lg img{max-width:100%;max-height:100%;object-fit:contain}
 .top .lg img{width:100%;height:100%;object-fit:contain}
 .top h1{font-size:21px}.top small{display:block;opacity:.8;font-size:13px;margin-top:2px}
 .top .sp{flex:1}
@@ -72,7 +72,7 @@ th{font-size:12.5px;color:var(--mut);font-weight:600}
 .vz{background:var(--card);border:1px dashed var(--line);border-radius:18px;padding:24px;text-align:center;color:var(--mut)}
 .msg{color:var(--bad);font-weight:600;margin-top:8px}
 .bt:focus-visible,.ch:focus-visible,.pc:focus-visible{outline:3px solid var(--a);outline-offset:2px}
-@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ms{grid-template-columns:repeat(2,minmax(0,1fr))}.top h1{font-size:18px}.top .lg{width:52px;height:52px}}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ms{grid-template-columns:repeat(2,minmax(0,1fr))}.top h1{font-size:18px}.top .lg{width:66px;height:52px}}
 </style>
 </head>
 <body>
@@ -129,7 +129,7 @@ function tema(P){
 }
 function topo(){
   const P = st.pro;
-  return `<header class="top"><div class="wrap"><div class="lg"><img src="${esc(P.marca || P.logo)}" alt=""></div><div><h1>${esc(P.nome)}</h1><small>Painel de acompanhamento${P.tipo === 'nutri' ? ' · pacientes' : ' · alunos'}</small></div><span class="sp"></span>
+  return `<header class="top"><div class="wrap"><div class="lg"><img src="${esc(st.logoClara || P.marca || P.logo)}" alt=""></div><div><h1>${esc(P.nome)}</h1><small>Painel de acompanhamento${P.tipo === 'nutri' ? ' · pacientes' : ' · alunos'}</small></div><span class="sp"></span>
    ${st.demo ? '' : '<button class="bt" data-a="sair">Sair</button>'}</div></header>${st.demo ? '<div class="demo">Demonstração com pacientes fictícios. Nenhum dado real aparece aqui.</div>' : ''}`;
 }
 function cartao(P){
@@ -163,6 +163,16 @@ function detalhe(P){
     ${st.conf === P.id ? '' : `<button class="bt" style="margin-top:14px;color:var(--bad)" data-a="rem" data-id="${esc(P.id)}">Remover da minha lista</button>`}</section>`;
 }
 const linkPro = () => location.origin + '/' + APP_PAG + '?pro=' + encodeURIComponent(st.pro.cod) + (st.conv ? '&c=' + st.conv : '');
+function tiraFundo(x, W, H){
+  const d = x.getImageData(0, 0, W, H), p = d.data, br = i => p[i + 3] > 200 && p[i] > 235 && p[i + 1] > 235 && p[i + 2] > 235;
+  if([0, (W - 1) * 4, (H - 1) * W * 4, ((H - 1) * W + W - 1) * 4].filter(br).length < 3) return false;
+  const vis = new Uint8Array(W * H), pil = []; for(let a = 0; a < W; a++) pil.push(a, (H - 1) * W + a); for(let b = 0; b < H; b++) pil.push(b * W, b * W + W - 1);
+  let n = 0; while(pil.length){ const k = pil.pop(); if(vis[k]) continue; vis[k] = 1; const i = k * 4; if(!br(i)) continue; p[i + 3] = 0; n++; const xx = k % W, yy = (k / W) | 0; if(xx > 0) pil.push(k - 1); if(xx < W - 1) pil.push(k + 1); if(yy > 0) pil.push(k - W); if(yy < H - 1) pil.push(k + W); }
+  if(n < W * H * .05) return false; x.putImageData(d, 0, 0); return true;
+}
+function logoClara(src){ return new Promise(ok => { const i = new Image(); i.onload = () => { try{ const k = Math.min(1, 400 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); const x = c.getContext('2d'); x.drawImage(i, 0, 0, c.width, c.height); tiraFundo(x, c.width, c.height);
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data; for(let j = 0; j < p.length; j += 4){ if(p[j + 3] < 20) continue; const r = p[j], g = p[j + 1], b = p[j + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0, lum = (.3 * r + .59 * g + .11 * b) / 255; if(lum < .42 && !(sat > .55 && mx > 150)){ p[j] = p[j + 1] = p[j + 2] = 255; } }
+  x.putImageData(d, 0, 0); ok(c.toDataURL('image/png')); }catch(e){ ok(''); } }; i.onerror = () => ok(''); i.src = src; }); }
 function novoToken(){ const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, v => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v % 56]).join(''); }
 function compartilhar(){
   const who = st.pro.tipo === 'nutri' ? 'pacientes' : 'alunos', msg = 'Olá! Vou acompanhar sua rotina pelo app. Abra este link, crie sua conta e toque em "Ligar e compartilhar": ' + linkPro() + ' (código ' + st.pro.cod + ')';
@@ -219,7 +229,7 @@ function pedido(){
     <button class="bt" data-a="sair" style="margin-top:8px">Sair</button></div>`;
 }
 function lerForm(){ const g = id => ($('#' + id) || {}).value || ''; Object.assign(st.form, {nome:g('fn').trim(), tipo:g('ft'), titulo:g('fr').trim(), whatsapp:g('fz').trim(), cod:g('fc').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12), cor:g('fk')}); }
-function logoReduz(file){ return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => { const i = new Image(); i.onload = () => { const k = Math.min(1, 600 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); let u = c.toDataURL('image/png'); if(u.length > 450000) u = c.toDataURL('image/webp', .9); ok(u); }; i.onerror = no; i.src = r.result; }; r.onerror = no; r.readAsDataURL(file); }); }
+function logoReduz(file){ return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => { const i = new Image(); i.onload = () => { const k = Math.min(1, 600 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); const cx = c.getContext('2d'); cx.drawImage(i, 0, 0, c.width, c.height); tiraFundo(cx, c.width, c.height); let u = c.toDataURL('image/png'); if(u.length > 450000) u = c.toDataURL('image/webp', .9); ok(u); }; i.onerror = no; i.src = r.result; }; r.onerror = no; r.readAsDataURL(file); }); }
 async function enviarPedido(){
   lerForm(); const f = st.form; st.msg = '';
   if(f.nome.length < 3){ st.msg = 'Escreva o nome que vai aparecer no app.'; return render(); }
@@ -248,6 +258,7 @@ async function carregar(user){
     if(!cods.length){ FS.collection('proPedidos').doc(user.uid).onSnapshot(s => { st.ped = s.exists ? s.data() : null; if(st.ped && st.ped.status === 'aprovado'){ location.reload(); return; } st.carregando = false; render(); }, () => { st.carregando = false; render(); }); return; }
     const cod = cods[0], s = await FS.collection('pros').doc(cod).get();
     st.pro = {...(PRO_DEMO[cod] || {}), ...(s.exists ? s.data() : {}), cod}; if(st.pro.ativo === false){ st.pro = null; st.inativo = true; st.carregando = false; render(); return; } tema(st.pro);
+    logoClara(st.pro.marca || st.pro.logo).then(u => { if(u){ st.logoClara = u; render(); } });
     try{ const cv = await FS.collection('proConvites').doc(cod).get(); st.conv = cv.exists ? cv.data().t : ''; if(!st.conv){ st.conv = novoToken(); await FS.collection('proConvites').doc(cod).set({t:st.conv}); } }catch(e){ st.conv = ''; }
     FS.collection('pros').doc(cod).collection('pacientes').onSnapshot(q => { const all = q.docs.map(d => ({id:d.id, ...d.data()})).filter(p => !p.removido); st.pacs = all.filter(p => p.status === 'aceito'); st.pend = all.filter(p => (p.status || 'pendente') === 'pendente'); st.carregando = false; render(); }, () => { st.msg = 'Sem permissão para ver os pacientes.'; st.carregando = false; render(); });
   }catch(e){ st.carregando = false; st.msg = 'Não consegui carregar agora.'; render(); }
@@ -277,7 +288,7 @@ document.addEventListener('click', e => {
   else if(a === 'entrar'){ AUTH.signInWithEmailAndPassword($('#em').value.trim(), $('#pw').value).catch(() => { st.msg = 'E-mail ou senha incorretos.'; render(); }); }
 });
 const demo = (new URLSearchParams(location.search).get('demo') || '').toUpperCase();
-if(PRO_DEMO[demo]){ st.demo = true; st.pro = {...PRO_DEMO[demo], cod:demo}; tema(st.pro); st.pacs = demoPacs(st.pro.tipo); st.pend = [{id:'p1', nome:'Lucas Ferreira', email:'lucas@exemplo.com', desde:hoje(), dias:{}, status:'pendente'}]; render(); }
+if(PRO_DEMO[demo]){ st.demo = true; st.pro = {...PRO_DEMO[demo], cod:demo}; tema(st.pro); logoClara(st.pro.marca || st.pro.logo).then(u => { if(u){ st.logoClara = u; render(); } }); st.pacs = demoPacs(st.pro.tipo); st.pend = [{id:'p1', nome:'Lucas Ferreira', email:'lucas@exemplo.com', desde:hoje(), dias:{}, status:'pendente'}]; render(); }
 else { render(); try{ firebase.initializeApp(FB_CONFIG); AUTH = firebase.auth(); FS = firebase.firestore(); AUTH.onAuthStateChanged(carregar); }catch(e){ st.msg = 'Não consegui iniciar.'; render(); } }
 })();
 </script>
