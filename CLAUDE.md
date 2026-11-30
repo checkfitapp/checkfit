@@ -1,6 +1,6 @@
 # CheckFit — contexto do projeto (para continuar em outra conversa)
 
-Atualizado em 30/11/2026: versão 61 no teste.html; versão 60 no index.html.
+Atualizado em 30/11/2026, versão 61 (no index.html e no teste.html).
 
 ## Quem sou e como trabalho
 - **Quem:** Alexandre (pt-BR). Uso iPhone e não sou programador. Respostas em português, diretas, com passo a passo quando eu precisar mexer em algo.
