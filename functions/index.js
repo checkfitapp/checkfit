@@ -3,7 +3,9 @@
    - enviarAgendado: fila que dispara o aviso na hora certa (Cloud Tasks)
    - testar: envia uma notificação de teste
    - lembretesTick: a cada 15 min envia os lembretes do dia (refeições, água, peso, sequência, cartas, suplementos e remédios)
-   - lerPlano: lê o plano alimentar (foto ou PDF) com IA e devolve no formato do app */
+   - lerPlano: lê o plano alimentar (foto ou PDF) com IA e devolve no formato do app
+   - estimarRefeicao: estima calorias de comida fora do plano
+   - lerBio: lê o relatório da balança de bioimpedância (print ou foto) e devolve os campos do app */
 const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {onTaskDispatched} = require('firebase-functions/v2/tasks');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
@@ -475,4 +477,118 @@ exports.estimarRefeicao = onCall({secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 
     p: num(x.proteina_g, 500), c: num(x.carbo_g, 1000), gd: num(x.gordura_g, 500)})).filter((x) => x.nome);
   if (!itens.length) return {ok: false, motivo: 'vazio', restantes};
   return {ok: true, itens, confianca: ['alta', 'media', 'baixa'].includes(r.confianca) ? r.confianca : 'media', obs: String(r.observacao || '').slice(0, 220), dica: String(r.dica || '').slice(0, 160), restantes};
+});
+
+
+/* ---------- Bioimpedância pela foto: lê o relatório da balança ou do exame ---------- */
+const BIO_MODELO = 'claude-sonnet-5-5';
+const BIO_LIMITE_DIA = 6;
+const BIO_INSTRUCOES = `Você lê relatórios de composição corporal (bioimpedância) para o app CheckFit: prints de aplicativos de balança (Fitdays, Zepp, Mi Fit, OKOK, Relaxmedic, Multilaser, Omron, Tanita, Renpho e outros) e exames como InBody.
+Regras:
+- Copie SOMENTE números que estão escritos no relatório. Nunca calcule, estime ou complete o que não aparece. Campo que não aparece fica de fora.
+- Ignore e NÃO devolva dados pessoais: nome, idade, altura, sexo, telefone, documento ou código do usuário.
+- Se houver várias medições (histórico), use a mais recente ou a principal do relatório.
+- Peso em libras (lb): converta para kg (divida por 2,2046). Em kg: copie.
+- Gordura corporal: o percentual vai em gordura_pct e a massa em kg em gordura_kg. Se o relatório chama "Gordura corporal 32,1 kg" e "Taxa de gordura 34%", são os dois.
+- "Peso livre de gordura", "Massa magra", "Fat-free mass", "FFM" e "Massa corporal magra" vão em massa_magra_kg.
+- "Músculo", "Massa muscular", "Muscle mass", "Massa muscular macia" e "Soft lean mass" vão em musculo_kg. "Músculo esquelético" e "Skeletal muscle" vão em musculo_esq_kg (ou musculo_esq_pct, se só houver percentual).
+- Água: em kg ou litros vai em agua_kg; se só houver percentual, agua_pct. Proteína: kg em proteina_kg; só percentual em proteina_pct.
+- "Massa óssea", "Bone mass", "Minerais" e "Mineral" vão em minerais_kg.
+- "Taxa metabólica basal", "TMB", "BMR", "Metabolismo basal" em kcal vão em tmb_kcal.
+- "Gordura visceral", "Grau de gordura visceral", "Visceral fat (level)" vão em visceral (o número do nível).
+- "Idade do corpo", "Idade metabólica", "Body age", "Metabolic age" vão em idade_metabolica.
+- "Gordura subcutânea" (%) vai em gordura_subcut_pct. "SMI" ou "Índice de músculo esquelético" vai em smi. "Pontuação corporal" ou "Body score" (0 a 100) vai em pontuacao.
+- Análise por segmento: braço esquerdo (bE), braço direito (bD), tronco (tr), perna esquerda (pE), perna direita (pD). Use as legendas do relatório (L, Esq., Left = esquerdo; R, Dir., Right = direito), não a posição no desenho. Para cada segmento de gordura e de músculo copie o valor em kg e o percentual que aparece ao lado (pode ser maior que 100%, copie como está).
+- Impedância (Ω ou ohm): uma linha por frequência em kHz (ex.: 20 e 100; ou 5, 50, 250 e 500), com o valor de cada segmento. RA = braço direito, LA = braço esquerdo, TR = tronco, RL = perna direita, LL = perna esquerda.
+- data: a data da medição no formato AAAA-MM-DD, se aparecer. Se não aparecer, deixe vazio.
+- Use ponto como separador decimal nos números.
+- Se a imagem não for um relatório de composição corporal ou balança, marque e_relatorio como false.
+- Responda SEMPRE chamando a ferramenta salvar_bio, uma única vez.`;
+const BIO_SEGS = ['bE', 'bD', 'tr', 'pE', 'pD'];
+const bioSegSchema = {type: 'object', properties: Object.fromEntries(BIO_SEGS.map((k) => [k, {type: 'object', properties: {kg: {type: 'number'}, pct: {type: 'number'}}}]))};
+const BIO_SCHEMA = {
+  type: 'object',
+  properties: {
+    e_relatorio: {type: 'boolean'}, data: {type: 'string'},
+    peso_kg: {type: 'number'}, gordura_pct: {type: 'number'}, gordura_kg: {type: 'number'}, massa_magra_kg: {type: 'number'},
+    musculo_kg: {type: 'number'}, musculo_esq_kg: {type: 'number'}, musculo_esq_pct: {type: 'number'},
+    agua_kg: {type: 'number'}, agua_pct: {type: 'number'}, proteina_kg: {type: 'number'}, proteina_pct: {type: 'number'},
+    minerais_kg: {type: 'number'}, tmb_kcal: {type: 'number'}, visceral: {type: 'number'}, idade_metabolica: {type: 'number'},
+    gordura_subcut_pct: {type: 'number'}, smi: {type: 'number'}, pontuacao: {type: 'number'},
+    seg_gordura: bioSegSchema, seg_musculo: bioSegSchema,
+    impedancia: {type: 'array', items: {type: 'object', properties: {freq_khz: {type: 'number'}, bE: {type: 'number'}, bD: {type: 'number'}, tr: {type: 'number'}, pE: {type: 'number'}, pD: {type: 'number'}}, required: ['freq_khz']}}
+  },
+  required: ['e_relatorio']
+};
+exports.lerBio = onCall({secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memory: '512MiB'}, async (req) => {
+  const uid = req.auth && req.auth.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Entre no app primeiro.');
+  const fotos = Array.isArray((req.data || {}).fotos) ? req.data.fotos.slice(0, 3) : [];
+  if (!fotos.length) throw new HttpsError('invalid-argument', 'Mande o print do relatório da balança.');
+  const conteudo = [];
+  for (const f of fotos) {
+    const tipo = String((f && f.tipo) || ''), dados = String((f && f.dados) || '');
+    if (!/^image\/(jpeg|png|webp)$/.test(tipo) || !dados) throw new HttpsError('invalid-argument', 'Imagem em formato não aceito. Tente de novo.');
+    if (dados.length > 4 * 1024 * 1024) throw new HttpsError('invalid-argument', 'Imagem grande demais. Tente de novo.');
+    conteudo.push({type: 'image', source: {type: 'base64', media_type: tipo, data: dados}});
+  }
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), usoRef = db.doc(`iaUso/${uid}`);
+  const uso = await db.runTransaction(async (t) => {
+    const s = await t.get(usoRef), u = s.exists ? s.data() : {};
+    const n = u.bioDia === hoje ? (u.bioN || 0) : 0;
+    if (n >= BIO_LIMITE_DIA) return -1;
+    t.set(usoRef, {bioDia: hoje, bioN: n + 1, bioTotal: (u.bioTotal || 0) + 1, bioUltimo: Date.now()}, {merge: true});
+    return n + 1;
+  });
+  if (uso < 0) throw new HttpsError('resource-exhausted', `Você já fez ${BIO_LIMITE_DIA} leituras hoje. Amanhã libera de novo. Enquanto isso, preencha à mão.`);
+  conteudo.push({type: 'text', text: `Leia ${fotos.length > 1 ? 'estas imagens (são partes do mesmo relatório)' : 'este relatório'} e devolva os números.`});
+  let resp;
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {'x-api-key': String(ANTHROPIC_API_KEY.value() || '').trim(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
+      body: JSON.stringify({model: BIO_MODELO, max_tokens: 3000, system: BIO_INSTRUCOES,
+        tools: [{name: 'salvar_bio', description: 'Salva os números do relatório de bioimpedância.', input_schema: BIO_SCHEMA}],
+        tool_choice: {type: 'tool', name: 'salvar_bio'}, messages: [{role: 'user', content: conteudo}]})
+    });
+    resp = await r.json().catch(() => ({}));
+    if (!r.ok) { console.error('BIO erro', r.status, JSON.stringify(resp).slice(0, 400)); throw new Error('api ' + r.status); }
+  } catch (e) {
+    console.error('BIO falhou', String((e && e.message) || e).slice(0, 200));
+    await usoRef.set({bioN: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {});
+    throw new HttpsError('unavailable', 'Não consegui ler agora. Tente de novo em alguns minutos.');
+  }
+  const u_ = resp.usage || {};
+  await usoRef.set({bioTokE: admin.firestore.FieldValue.increment(u_.input_tokens || 0), bioTokS: admin.firestore.FieldValue.increment(u_.output_tokens || 0)}, {merge: true}).catch(() => {});
+  const bloco = (resp.content || []).find((c) => c.type === 'tool_use' && c.name === 'salvar_bio');
+  const r = bloco && bloco.input;
+  const restantes = BIO_LIMITE_DIA - uso;
+  if (!r) throw new HttpsError('internal', 'Não consegui entender a leitura. Tente um print mais nítido.');
+  if (r.e_relatorio === false) return {ok: false, motivo: 'nao-relatorio', restantes};
+  // confere faixas plausíveis: o que estiver fora fica de fora
+  const n = (v, lo, hi) => { const x = Math.round((+v) * 100) / 100; return isFinite(x) && x >= lo && x <= hi ? x : null; };
+  const bio = {}, put = (k, v) => { if (v != null) bio[k] = v; };
+  const peso = n(r.peso_kg, 20, 350);
+  put('peso', peso); put('gord', n(r.gordura_pct, 2, 75)); put('mgord', n(r.gordura_kg, 1, 250)); put('mmagra', n(r.massa_magra_kg, 10, 200));
+  put('mmusc', n(r.musculo_kg, 5, 180));
+  put('mesq', n(r.musculo_esq_kg, 5, 120) != null ? n(r.musculo_esq_kg, 5, 120) : peso && n(r.musculo_esq_pct, 10, 80) ? Math.round(peso * r.musculo_esq_pct) / 100 : null);
+  put('agua', n(r.agua_kg, 8, 150) != null ? n(r.agua_kg, 8, 150) : peso && n(r.agua_pct, 20, 80) ? Math.round(peso * r.agua_pct) / 100 : null);
+  put('prot', n(r.proteina_kg, 1, 50) != null ? n(r.proteina_kg, 1, 50) : peso && n(r.proteina_pct, 5, 30) ? Math.round(peso * r.proteina_pct) / 100 : null);
+  put('mine', n(r.minerais_kg, 0.5, 12)); put('tmb', n(r.tmb_kcal, 600, 5000)); put('visc', n(r.visceral, 1, 60)); put('imet', n(r.idade_metabolica, 10, 100));
+  put('gsub', n(r.gordura_subcut_pct, 1, 70)); put('smi', n(r.smi, 3, 20)); put('pont', n(r.pontuacao, 1, 100));
+  const seg = {};
+  [['g', r.seg_gordura], ['m', r.seg_musculo]].forEach(([t, S]) => {
+    if (!S) return;
+    BIO_SEGS.forEach((k) => { const x = S[k] || {}, kg = n(x.kg, 0.1, 80), p = n(x.pct, 0.1, 999); if (kg != null || p != null) { seg[t] = seg[t] || {}; seg[t][k] = {}; if (kg != null) seg[t][k].kg = kg; if (p != null) seg[t][k].p = p; } });
+  });
+  if (Object.keys(seg).length) bio.seg = seg;
+  const imp = {};
+  (Array.isArray(r.impedancia) ? r.impedancia : []).slice(0, 6).forEach((x) => {
+    const f = n(x.freq_khz, 1, 3000); if (f == null) return;
+    BIO_SEGS.forEach((k) => { const v = n(x[k], 1, 2000); if (v != null) { imp[String(f)] = imp[String(f)] || {}; imp[String(f)][k] = v; } });
+  });
+  if (Object.keys(imp).length) bio.imp = imp;
+  if (!Object.keys(bio).length) return {ok: false, motivo: 'vazio', restantes};
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(String(r.data || '')) ? r.data : '';
+  return {ok: true, bio, data, restantes};
 });
