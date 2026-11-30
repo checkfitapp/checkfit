@@ -1,6 +1,6 @@
 # CheckFit — contexto do projeto (para continuar em outra conversa)
 
-Atualizado em 30/11/2026, versão 60 (no index.html e no teste.html).
+Atualizado em 30/11/2026: versão 61 no teste.html; versão 60 no index.html.
 
 ## Quem sou e como trabalho
 - **Quem:** Alexandre (pt-BR). Uso iPhone e não sou programador. Respostas em português, diretas, com passo a passo quando eu precisar mexer em algo.
@@ -79,8 +79,11 @@ O CheckFit é um app (PWA) de checklist diário de saúde: plano alimentar, águ
   - Painel: mostra código, link (`APP_PAG` = '' aponta para o index.html; use 'teste.html' para testar versões novas), QR (biblioteca qrcode-generator pelo jsDelivr) e botão de WhatsApp. Paciente sem registros nos 3 primeiros dias aparece como "Novo".
   - Profissionais de demonstração (fictícios) em `PRO_DEMO`: RMPERF (personal) e MDNUTRI (nutricionista), com imagens em `pros/IMG_0465.png` a `IMG_0468.png` (logo e marca de cada um). Os reais ficam em `pros/{COD}` {nome, tipo, titulo, marca, logo (dataURL), fundo, fig, claro{btn, btnInk, accent, accentSoft, brand, brand2}, escuro{…}, ativo}.
   - Acesso do profissional: `proAcesso/{email}` {cods:[…]}. Painel separado em `painel-pro.html` (login do Firebase; `?demo=RMPERF` ou `?demo=MDNUTRI` mostra pacientes fictícios sem login).
+  - Resumo ampliado (v61, `v:2`): `proDados` manda 62 dias (`PRO_DIAS`) e `bio` (últimas 6 avaliações, sem impedância, `proBio`). Cada dia (`proDia` + `proExtra`) tem também `rf` [[refeição, status ok|adj|extra|pend, kcal]], `xs` [[nome, kcal, ia, refeição]] (até 10), `tr` [[atividade, min, kcal]], `mu` [{f, min, s, v, ex:[[nome, séries, maior kg, maior rep]]}] (`proMusc`) e `md` {medida: valor}. Cerca de 20 KB para 62 dias.
+  - Relatório no painel (v61): botão "Relatório" no detalhe do paciente → `relTela`/`relatorio(P)`/`relCalc(P)` (estado `st.rel` {id, per '7'|'30'|'60'|'c', ini, fim}). Marca e cores do profissional; ordem das seções muda para personal (treino primeiro). PDF por `window.print()` (CSS `@media print` só mostra `#rep`); imagem por html2canvas 1.4.1 do jsDelivr (`relImagem`, compartilha ou baixa o PNG). Pacientes com app antigo (sem `rf`) mostram só o básico e um aviso.
 - **Artes do treino de musculação (v60):** módulo `ta*` (`taDados` a partir de `treinoPostDados`; cores `taCores`: acento `claro.btn` do profissional e `fig` em fundo escuro; `taLogoImg('claro')` deixa as partes escuras da logo brancas). Cartão: Claro (`taCartaoClaro`) ou Escuro (`taCartaoEscuro`, fundo com o kettlebell em cinza e frase), escolha em `S.post.est` (ação `postest`). Figurinha (`FG_TREINO`): Vertical (`taVertical`, com brilho branco), Lista (`taLista`, texto branco), Faixa clara (`taFaixaClara`) e Faixa (`taFaixa`, duas linhas em branco). Adesivo: Barra (`taBarra`, vidro escuro) e Completo (`taVertical`). Com minha foto (`taFoto`): barra, lista (rodapé) ou faixa (topo). As calorias do treino aparecem como "Calorias estimadas" (fórmula por MET, não é IA). Cardio, resumo do dia e WOD continuam com as artes antigas.
 - **Postar prato (v60):** botão 📸 em cada refeição marcada (`pratoBtn` em `mealCompacto` e `mealCard`). Janela `pratoSheet` (estado `S.prato`, ações `prato*`, preferências em `S.prof.pratoPref`: modo, lay, kcal, logo). `pratoDados` monta nome, hora, itens do plano + extras (o parêntese de um item da IA vira a descrição), kcal, selo (No plano / Plano ajustado / Plano + extra) e se houve IA. Layout **Vertical** (padrão, `pratoVertical`: logo, pílula refeição • hora, prato, descrição, pílula de kcal na cor do profissional, selos; na story fica sobre um degradê claro com a logo colorida, na figurinha em branco com sombra) ou **Uma linha** (`pratoFaixa`/`pratoPecas`: texto branco com sombra e fios na cor do profissional). "Estimativa por IA" sempre por extenso. Logo na foto: contorno branco (padrão), branca ou colorida. Story 1080×1920 (a foto não sai do aparelho) ou figurinha sem fundo. Opção de esconder as calorias.
+- **Bioimpedância (v61):** campos novos `mesq` (músculo esquelético), `gsub` (gordura subcutânea), `smi`, `pont` (pontuação); `mine` virou "Minerais (massa óssea)". Impedância com frequência livre: `b.imp` = {"20":{bE…}, "100":{…}}; o formulário tem um select por linha (`im-f-{i}`, `IMP_FQ`) e `impKeys(imp)` ordena. Leitura pela foto: `bioIABox`/`bioIALer` (até 3 imagens, `lerReduz(f, 2000)`) → `pushFn('lerBio')` → `S.bioPre` (valores no formulário), `S.bioPreK` (campos marcados com a classe `ia`), `S.bioPreDate` (data do relatório); o `mount` usa a chave `bio-ia{n}` para trocar os valores; `bioIALimpa()` ao salvar, voltar ou abrir outra.
 - **Refeições:** ficam encolhidas (`mealCard`, `mealHead`, `mealDaVez`, `mealAct`). A refeição da hora abre sozinha. "Marcar tudo" ou "Pulei" fecham e passam para a próxima.
 
 ## Dados no Firestore
@@ -106,6 +109,7 @@ O CheckFit é um app (PWA) de checklist diário de saúde: plano alimentar, águ
 - `lembretesTick`: roda a cada 15 min (refeições, água, peso, sequência, cartas, remédios).
 - `lerPlano`: lê foto ou PDF do plano alimentar ou da ficha de treino com o Claude (modelo `claude-sonnet-5-5`, tools `salvar_plano`/`salvar_ficha`, max_tokens 32000, timeout de 540 s).
 - `estimarRefeicao` (v58): estima calorias de comida fora do plano a partir de descrição, peso/tamanho e foto opcional (modelo `claude-haiku-5-5`, tool `salvar_estimativa`, max_tokens 4000, timeout 90 s, limite de 15 por dia). Devolve `{ok, itens:[{nome, porcao, g, kcal, p, c, gd}], confianca, obs, dica, restantes}`. A foto não é guardada.
+- `lerBio` (v61): lê o relatório da balança ou do exame (até 3 imagens, modelo `claude-sonnet-5-5`, tool obrigatória `salvar_bio`, limite de 6 por dia em `iaUso/{uid}.bioN`). Ignora dados pessoais, confere faixas plausíveis e converte % em kg quando só há percentual. Devolve `{ok, bio:{campos do app, seg, imp}, data, restantes}`. A imagem não é guardada.
 - `avisarDesafio`: avisa os membros do grupo sobre um desafio novo.
 - **Como o app chama o servidor:** por `fetch` em `https://us-central1-dieta-alexandre.cloudfunctions.net/<nome>` com o token do usuário. Não usar o SDK de functions, porque ele quebra o service worker das notificações.
 
@@ -114,7 +118,7 @@ Login e assinatura manual, plano da nutricionista (por texto ou leitura com IA),
 
 ## Pendências e próximos passos
 1. Apagar os 2 grupos órfãos "Desafio teste" (Editar › Encerrar).
-2. Próximas melhorias do documento "CheckFit — melhorias para implementar e testar": link do profissional (substitui a ideia da área da nutricionista), teste grátis (depende de uma Cloud Function para liberar o acesso e, de preferência, de pagamento automático), fotos de progresso, bioimpedância por foto, indique e ganhe.
+2. Próximas melhorias do documento "CheckFit — melhorias para implementar e testar": link do profissional (substitui a ideia da área da nutricionista), teste grátis (depende de uma Cloud Function para liberar o acesso e, de preferência, de pagamento automático), fotos de progresso, indique e ganhe. (Bioimpedância por foto ficou pronta na v61.)
 3. Depois: pagamento automático, grupos fase 2, lojas (App Store e Google Play).
 4. Ideia em aberto: juntar as alterações quando o app for usado em dois aparelhos ao mesmo tempo (hoje vale a última gravação).
 5. Ideia pequena: mostrar "500 ml 💧" em vez de "0 kcal" nas refeições só de água.
