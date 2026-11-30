@@ -549,19 +549,22 @@ exports.lerBio = onCall({secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memo
       headers: {'x-api-key': String(ANTHROPIC_API_KEY.value() || '').trim(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
       body: JSON.stringify({model: BIO_MODELO, max_tokens: 3000, system: BIO_INSTRUCOES,
         tools: [{name: 'salvar_bio', description: 'Salva os números do relatório de bioimpedância.', input_schema: BIO_SCHEMA}],
-        tool_choice: {type: 'tool', name: 'salvar_bio'}, messages: [{role: 'user', content: conteudo}]})
+        tool_choice: {type: 'auto'}, messages: [{role: 'user', content: conteudo}]})
     });
     resp = await r.json().catch(() => ({}));
-    if (!r.ok) { console.error('BIO erro', r.status, JSON.stringify(resp).slice(0, 400)); throw new Error('api ' + r.status); }
+    if (!r.ok) { console.error('BIO erro', r.status, JSON.stringify(resp).slice(0, 500)); const t = (resp.error && resp.error.type) || '', m = String((resp.error && resp.error.message) || '').replace(/sk-[\w-]+/g, '').slice(0, 140); throw new Error('api ' + r.status + ' ' + t + ' ' + m); }
   } catch (e) {
-    console.error('BIO falhou', String((e && e.message) || e).slice(0, 200));
+    const cod = String((e && e.message) || 'rede').replace(/[^\w .:,'()/-]/g, '').slice(0, 200);
+    console.error('BIO falhou', cod);
     await usoRef.set({bioN: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {});
-    throw new HttpsError('unavailable', 'Não consegui ler agora. Tente de novo em alguns minutos.');
+    throw new HttpsError('unavailable', 'Não consegui ler agora. Tente de novo em alguns minutos. (código: ' + cod + ')');
   }
   const u_ = resp.usage || {};
   await usoRef.set({bioTokE: admin.firestore.FieldValue.increment(u_.input_tokens || 0), bioTokS: admin.firestore.FieldValue.increment(u_.output_tokens || 0)}, {merge: true}).catch(() => {});
   const bloco = (resp.content || []).find((c) => c.type === 'tool_use' && c.name === 'salvar_bio');
-  const r = bloco && bloco.input;
+  let r = bloco && bloco.input;
+  if (!r) { const txt = (resp.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n'), i = txt.indexOf('{'), j = txt.lastIndexOf('}'); if (i >= 0 && j > i) { try { r = JSON.parse(txt.slice(i, j + 1)); } catch (e) {} } }
+  if (!r) console.error('BIO sem resposta', resp.stop_reason, JSON.stringify(resp.content || []).slice(0, 300));
   const restantes = BIO_LIMITE_DIA - uso;
   if (!r) throw new HttpsError('internal', 'Não consegui entender a leitura. Tente um print mais nítido.');
   if (r.e_relatorio === false) return {ok: false, motivo: 'nao-relatorio', restantes};
