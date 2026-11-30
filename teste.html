@@ -400,6 +400,11 @@ body.hasnav .toast{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 .segg{display:flex;flex-direction:column;gap:10px;margin-top:8px}
 .bhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .bform{display:flex;flex-direction:column;gap:14px;margin-top:12px}
+.bia{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding:12px;border:1px dashed var(--line);border-radius:14px}
+.bia-btn{display:flex;align-items:center;justify-content:center;cursor:pointer;width:100%;box-sizing:border-box}.bia-btn.dis{opacity:.5;pointer-events:none}
+.bia.lendo{flex-direction:row;align-items:center;gap:12px}.bia.lendo>div:last-child{display:flex;flex-direction:column}
+.bia.ok{border-style:solid;border-color:var(--accent)}.bia.ok .linkbtn{align-self:flex-start;padding:0}
+.bf input.ia,.bf select.ia{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .bsec{display:flex;flex-direction:column;gap:8px}
 .bst{font-family:var(--display);font-weight:800;font-size:15px;color:var(--fg);border-bottom:1px solid var(--line);padding-bottom:6px}
 .bst small{font-family:var(--body);font-weight:400;font-size:12px;color:var(--muted)}
@@ -417,6 +422,7 @@ body.hasnav .toast{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 .segrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border-top:1px dashed var(--line);padding-top:10px}
 .segrow b{grid-column:1/-1;font-size:14px}
 .segrow.imp{grid-template-columns:repeat(3,minmax(0,1fr))}
+.segrow.imp>label:first-child{grid-column:1/-1}
 .bioimg{width:100%;height:auto;border-radius:12px;margin-top:12px;border:1px solid var(--line);display:block}
 
 .sheet.food{max-height:88vh}
@@ -2300,9 +2306,9 @@ function ajAct(a, b){
 }
 
 /* ---------- Bioimpedância: registro, evolução e relatório ---------- */
-const BIO = [['peso','Peso','kg'],['gord','Gordura corporal','%'],['mgord','Massa de gordura','kg'],['mmagra','Massa magra','kg'],['mmusc','Massa muscular','kg'],['agua','Água corporal','L'],['prot','Proteína','kg'],['mine','Minerais','kg'],['tmb','Metabolismo basal','kcal'],['visc','Gordura visceral','índice'],['imet','Idade metabólica','anos']];
+const BIO = [['peso','Peso','kg'],['gord','Gordura corporal','%'],['mgord','Massa de gordura','kg'],['mmagra','Massa magra','kg'],['mmusc','Massa muscular','kg'],['agua','Água corporal','L'],['prot','Proteína','kg'],['mine','Minerais (massa óssea)','kg'],['tmb','Metabolismo basal','kcal'],['visc','Gordura visceral','índice'],['imet','Idade metabólica','anos'],['mesq','Músculo esquelético','kg'],['gsub','Gordura subcutânea','%'],['smi','Índice de músculo (SMI)','kg/m²'],['pont','Pontuação corporal','de 100']];
 const SEG = [['bE','Braço esquerdo'],['bD','Braço direito'],['tr','Tronco'],['pE','Perna esquerda'],['pD','Perna direita']];
-const BIO_MENOS = ['peso','gord','mgord','visc','imet'], BIO_MAIS = ['mmagra','mmusc','prot','mine','agua','tmb'];
+const BIO_MENOS = ['peso','gord','mgord','visc','imet','gsub'], BIO_MAIS = ['mmagra','mmusc','prot','mine','agua','tmb','mesq','smi','pont'];
 const f1 = v => v == null || v === '' || isNaN(v) ? '—' : (Math.round(v * 10) / 10).toLocaleString('pt-BR');
 function bioList(){ return Object.keys(S.days).sort().filter(d => S.days[d].bio && Object.keys(S.days[d].bio).length).map(d => ({d, b:bioCalc(S.days[d].bio)})); }
 function bioCalc(b){
@@ -2369,30 +2375,32 @@ function bioCard(){
 
 /* formulário */
 function bioForm(){
-  const d = S.bioDate || today(), b = (S.days[d] && S.days[d].bio) || {}, seg = b.seg || {}, imp = b.imp || {}, sexo = S.prof.sexo;
-  const inp = (id, v, ph) => `<input id="${id}" inputmode="decimal" value="${v != null && v !== '' ? String(v).replace('.', ',') : ''}" placeholder="${ph || ''}" autocomplete="off">`;
+  const d = S.bioDate || today(), b = S.bioPre || (S.days[d] && S.days[d].bio) || {}, seg = b.seg || {}, imp = b.imp || {}, sexo = S.prof.sexo, PK = S.bioPreK || [];
+  const inp = (id, v, ph, k2) => `<input id="${id}"${PK.includes(k2 || id.replace(/^bio-/, '')) ? ' class="ia"' : ''} inputmode="decimal" value="${v != null && v !== '' ? String(v).replace('.', ',') : ''}" placeholder="${ph || ''}" autocomplete="off">`;
   const fld = k => { const [, l, u] = BIO.find(z => z[0] === k); return `<label class="bf" for="bio-${k}"><span>${l} <small>${u}</small></span>${inp('bio-' + k, b[k], k === 'mgord' || k === 'mmagra' ? 'automático' : '')}</label>`; };
   const sec = (t, ks, sub) => `<div class="bsec"><div class="bst">${t}${sub ? ` <small>${sub}</small>` : ''}</div><div class="bgrid">${ks.map(fld).join('')}</div></div>`;
   const segRow = (k, l) => `<div class="segrow"><b>${l}</b>
-       <label class="bf"><span>Gordura <small>kg</small></span>${inp('sg-g-' + k + '-kg', ((seg.g || {})[k] || {}).kg)}</label><label class="bf"><span>Gordura <small>%</small></span>${inp('sg-g-' + k + '-p', ((seg.g || {})[k] || {}).p)}</label>
+       <label class="bf"><span>Gordura <small>kg</small></span>${inp('sg-g-' + k + '-kg', ((seg.g || {})[k] || {}).kg, '', 'sg-g-' + k + '-kg')}</label><label class="bf"><span>Gordura <small>%</small></span>${inp('sg-g-' + k + '-p', ((seg.g || {})[k] || {}).p)}</label>
        <label class="bf"><span>Músculo <small>kg</small></span>${inp('sg-m-' + k + '-kg', ((seg.m || {})[k] || {}).kg)}</label><label class="bf"><span>Músculo <small>%</small></span>${inp('sg-m-' + k + '-p', ((seg.m || {})[k] || {}).p)}</label></div>`;
   const curto = l => l.replace('Braço esquerdo', 'Braço E').replace('Braço direito', 'Braço D').replace('Perna esquerda', 'Perna E').replace('Perna direita', 'Perna D');
   return `<section class="card" id="view-bio">
    <div class="bhead"><h2>${b.peso ? 'Editar avaliação' : 'Nova avaliação'}</h2><button class="ghost" id="bio-back" data-act="bioback">Voltar</button></div>
    <p class="sub" style="margin:2px 0 0">Copie os números da sua balança ou do exame. Preencha só o que aparecer.</p>
+   ${bioIABox()}
    <form id="bioform" class="bform">
     <div class="bsec"><div class="bgrid">
-     <label class="bf" for="bio-date"><span>Data</span><input id="bio-date" type="date" value="${d}"></label>
+     <label class="bf" for="bio-date"><span>Data</span><input id="bio-date" type="date" value="${S.bioPreDate || d}"${S.bioPreDate ? ' class="ia"' : ''}></label>
      <label class="bf" for="bio-sexo"><span>Sexo</span><select id="bio-sexo"><option value="">Escolha</option><option value="M"${sexo === 'M' ? ' selected' : ''}>Masculino</option><option value="F"${sexo === 'F' ? ' selected' : ''}>Feminino</option></select></label>
     </div>${!sexo ? `<p class="tip" id="bio-sexomsg" style="margin:6px 0 0">O sexo define as faixas de referência de gordura e cintura-quadril.</p>` : ''}</div>
     ${sec('Principais', ['peso', 'gord', 'mmusc', 'visc'])}
-    ${sec('Composição', ['mgord', 'mmagra', 'agua', 'prot', 'mine'], 'gordura e magra: calculadas se vazias')}
-    ${sec('Metabolismo', ['tmb', 'imet'])}
+    ${sec('Composição', ['mgord', 'mmagra', 'mesq', 'agua', 'prot', 'mine', 'gsub'], 'gordura e magra: calculadas se vazias')}
+    ${sec('Metabolismo e índices', ['tmb', 'imet', 'smi', 'pont'])}
     <label class="bchk" for="bio-tmbp"><input type="checkbox" id="bio-tmbp" checked><span>Usar o metabolismo basal desta avaliação nos cálculos de gasto do app</span></label>
     <details class="pm"${seg.g || seg.m ? ' open' : ''}><summary><b>Análise por segmento</b> <span class="sub">(opcional · balança de 8 eletrodos ou InBody)</span></summary>
      <div class="segg">${SEG.map(([k, l]) => segRow(k, l)).join('')}</div></details>
-    <details class="pm"${imp[5] || imp[50] ? ' open' : ''}><summary><b>Impedância (Ω)</b> <span class="sub">(opcional · exames completos)</span></summary>
-     <div class="segg">${['5', '50'].map(fq => `<div class="segrow imp"><b>${fq} kHz</b>${SEG.map(([k, l]) => `<label class="bf"><span>${curto(l)}</span>${inp('im-' + fq + '-' + k, (imp[fq] || {})[k])}</label>`).join('')}</div>`).join('')}</div></details>
+    <details class="pm"${impKeys(imp).length ? ' open' : ''}><summary><b>Impedância (Ω)</b> <span class="sub">(opcional · exames completos)</span></summary>
+     <p class="tip" style="margin:8px 0 0">Escolha a frequência que aparece no seu relatório (ex.: 20 e 100 kHz nas balanças de casa; 5 e 50 kHz em alguns exames).</p>
+     <div class="segg">${(() => { const fs = impKeys(imp); ['20', '100'].forEach(f => { if(fs.length < 2 && !fs.includes(f)) fs.push(f); }); return fs.map((fq, i) => `<div class="segrow imp"><label class="bf"><span>Frequência</span><select id="im-f-${i}" aria-label="Frequência da linha ${i + 1}">${IMP_FQ.concat(IMP_FQ.includes(fq) ? [] : [fq]).map(f => `<option value="${f}"${f === fq ? ' selected' : ''}>${f} kHz</option>`).join('')}</select></label>${SEG.map(([k, l]) => `<label class="bf"><span>${curto(l)}</span>${inp('im-' + i + '-' + k, (imp[fq] || {})[k], '', 'imp-' + fq + '-' + k)}</label>`).join('')}</div>`).join(''); })()}</div></details>
     <button type="submit" class="primary" style="width:100%">Salvar avaliação</button>
     ${b.peso ? `<button type="button" class="ghost" data-act="biodel" data-d="${d}" style="width:100%">${S.bioConf === d ? 'Toque de novo para apagar' : 'Apagar esta avaliação'}</button>` : ''}
    </form><p class="lmsg" id="biomsg" role="status"></p></section>`;
@@ -2406,7 +2414,7 @@ function bioSave(){
   if(b.gord && (b.gord < 2 || b.gord > 70)){ msg('Confira o % de gordura.'); return; }
   const seg = {g:{}, m:{}}; SEG.forEach(([k]) => ['g', 'm'].forEach(t => { const kg = v(`sg-${t}-${k}-kg`), p = v(`sg-${t}-${k}-p`); if(kg || p){ seg[t][k] = {}; if(kg) seg[t][k].kg = kg; if(p) seg[t][k].p = p; } }));
   if(Object.keys(seg.g).length || Object.keys(seg.m).length){ b.seg = {}; if(Object.keys(seg.g).length) b.seg.g = seg.g; if(Object.keys(seg.m).length) b.seg.m = seg.m; }
-  const imp = {}; ['5', '50'].forEach(fq => SEG.forEach(([k]) => { const x = v(`im-${fq}-${k}`); if(x){ imp[fq] = imp[fq] || {}; imp[fq][k] = x; } })); if(Object.keys(imp).length) b.imp = imp;
+  const imp = {}; document.querySelectorAll('[id^="im-f-"]').forEach(sel => { const i = sel.id.slice(5), fq = sel.value; SEG.forEach(([k]) => { const x = v(`im-${i}-${k}`); if(x){ imp[fq] = imp[fq] || {}; imp[fq][k] = x; } }); }); if(Object.keys(imp).length) b.imp = imp;
   const sexo = (document.getElementById('bio-sexo') || {}).value || '', usaTmb = (document.getElementById('bio-tmbp') || {}).checked;
   if(S.bioDate && S.bioDate !== d && S.days[S.bioDate] && S.days[S.bioDate].bio){ delete S.days[S.bioDate].bio; save(S.bioDate); }
   const day_ = S.days[d] || (S.days[d] = {meals:{}}); day_.bio = b;
@@ -2414,7 +2422,7 @@ function bioSave(){
   save(d);
   let mudouPerfil = false; if(sexo && sexo !== S.prof.sexo){ S.prof.sexo = sexo; mudouPerfil = true; } if(usaTmb && b.tmb && b.tmb !== S.prof.tmb){ S.prof.tmb = b.tmb; mudouPerfil = true; }
   if(mudouPerfil) saveProf();
-  S.mode = 'app'; S.tab = 'evol'; S.bioDate = null; toast('Avaliação salva.'); render(); window.scrollTo(0, 0);
+  bioIALimpa(); S.mode = 'app'; S.tab = 'evol'; S.bioDate = null; toast('Avaliação salva.'); render(); window.scrollTo(0, 0);
 }
 function bioDel(d){ if(S.bioConf !== d){ S.bioConf = d; render(); return; } S.bioConf = null; if(S.days[d]){ delete S.days[d].bio; save(d); } S.mode = 'app'; S.tab = 'evol'; toast('Avaliação apagada.'); render(); }
 
@@ -2423,7 +2431,7 @@ function bioRelView(){
   const L = bioList(), i = Math.max(0, L.findIndex(x => x.d === S.bioRel)), cur = L[i] || L[L.length - 1]; if(!cur) return '';
   const prev = i > 0 ? L[i - 1] : null, first = L[0] !== cur ? L[0] : null, b = cur.b, P = S.prof || {}, sexo = P.sexo, nome = (S.cli && S.cli.nome) || '';
   const alt = +P.altura, kg = v => f1(v) + ' kg';
-  const comp = ['peso', 'imc', 'gord', 'mgord', 'mmagra', 'mmusc', 'agua', 'prot', 'mine', 'tmb', 'visc', 'imet'].filter(k => b[k] != null);
+  const comp = ['peso', 'imc', 'gord', 'mgord', 'mmagra', 'mmusc', 'mesq', 'agua', 'prot', 'mine', 'gsub', 'tmb', 'visc', 'imet', 'smi', 'pont'].filter(k => b[k] != null);
   const refTxt = k => k === 'imc' ? '18,5 – 24,9' : k === 'gord' && refGord(sexo) ? (sexo === 'F' ? '14 – 24' : '6 – 17') : k === 'visc' ? '1 – 9' : '—';
   const aval = k => k === 'imc' ? faixa(REF_IMC, b.imc) : k === 'gord' && refGord(sexo) ? faixa(refGord(sexo), b.gord) : k === 'visc' ? faixa(REF_VISC, b.visc) : '';
   const cint = medAte('cintura', cur.d), quad = medAte('quadril', cur.d), rcq = cint && quad ? Math.round(cint.v / quad.v * 100) / 100 : null;
@@ -2465,7 +2473,7 @@ function bioRelView(){
    </tbody></table></section>
    ${seg.g || seg.m ? `<section class="rs"><h2>Análise por segmento</h2>${seg.g ? `<h3>Gordura</h3><div class="rtwo"><div>${corpoSVG(seg, 'g')}</div>${seg.m ? `<div>${corpoSVG(seg, 'm')}</div>` : '<div></div>'}</div>` : `<h3>Músculo</h3>${corpoSVG(seg, 'm')}`}
      <table class="rt full"><thead><tr><th>Segmento</th><th>Gordura</th><th>Músculo</th></tr></thead><tbody>${SEG.map(([k, l]) => { const g = (seg.g || {})[k] || {}, m = (seg.m || {})[k] || {}; return `<tr><td>${l}</td><td>${g.kg ? f1(g.kg) + ' kg' : '—'}${g.p ? ' (' + f1(g.p) + '%)' : ''}</td><td>${m.kg ? f1(m.kg) + ' kg' : '—'}${m.p ? ' (' + f1(m.p) + '%)' : ''}</td></tr>`; }).join('')}</tbody></table>${seg.g && seg.m ? '<p class="rnote">Bonecos: à esquerda, gordura (laranja); à direita, músculo (verde).</p>' : ''}</section>` : ''}
-   ${imp[5] || imp[50] ? `<section class="rs"><h2>Impedância bioelétrica (Ω)</h2><table class="rt full"><thead><tr><th>Frequência</th>${SEG.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${['5', '50'].filter(f => imp[f]).map(f => `<tr><td>${f} kHz</td>${SEG.map(([k]) => `<td>${imp[f][k] != null ? f1(imp[f][k]) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></section>` : ''}
+   ${impKeys(imp).length ? `<section class="rs"><h2>Impedância bioelétrica (Ω)</h2><table class="rt full"><thead><tr><th>Frequência</th>${SEG.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${impKeys(imp).map(f => `<tr><td>${f} kHz</td>${SEG.map(([k]) => `<td>${imp[f][k] != null ? f1(imp[f][k]) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></section>` : ''}
    ${L.length > 1 ? `<section class="rs"><h2>Histórico</h2><table class="rt full"><thead><tr><th>Data</th><th>Peso</th><th>Gordura</th><th>Massa magra</th><th>Músculo</th><th>Visceral</th></tr></thead><tbody>${L.filter(x => x.d <= cur.d).slice(-8).map(x => `<tr><td>${parse(x.d).toLocaleDateString('pt-BR')}</td><td>${f1(x.b.peso)}</td><td>${x.b.gord ? f1(x.b.gord) + '%' : '—'}</td><td>${f1(x.b.mmagra)}</td><td>${f1(x.b.mmusc)}</td><td>${f1(x.b.visc)}</td></tr>`).join('')}</tbody></table>
      ${(() => { const pts = L.filter(x => x.d <= cur.d && x.b.gord).map(x => ({d:x.d, v:+x.b.gord})); return pts.length > 1 ? '<h3>Gordura corporal (%)</h3>' + lineChart(pts, {color:'#16A34A', un:'%', label:'Gordura corporal'}) : ''; })()}</section>` : ''}
    ${kgAtual ? `<section class="rs"><h2>Gasto estimado com exercícios</h2><table class="rt full"><tbody>${acts.map(([n, k]) => `<tr><td>${n}</td><td>≈ ${fmt(k)} kcal</td></tr>`).join('')}</tbody></table><p class="rnote">Estimativa por intensidade moderada para o peso atual (MET − repouso). Valores aproximados.</p></section>` : ''}
@@ -2537,7 +2545,7 @@ async function bioImgGerar(date){
   // colunas
   const Lx = 24, Lw = 640, Rx = 680, Rw = W - 24 - 680; let ly = y + 112, ry = y + 112;
   // ---- composição
-  const comp = ['peso', 'imc', 'mgord', 'mmagra', 'mmusc', 'agua', 'prot', 'mine', 'tmb'].filter(k => b[k] != null);
+  const comp = ['peso', 'imc', 'mgord', 'mmagra', 'mmusc', 'mesq', 'agua', 'prot', 'mine', 'tmb'].filter(k => b[k] != null);
   const ph = 62 + 40 + comp.length * 38 + 14; let yy = icPanel(x, Lx, ly, Lw, ph, 'Análise da composição corporal');
   const colX = [Lx + 22, Lx + 230, Lx + 360, Lx + 500];
   x.fillStyle = '#E4EEF1'; icRR(x, Lx + 12, yy, Lw - 24, 34, 8); x.fill();
@@ -2590,8 +2598,8 @@ async function bioImgGerar(date){
   }
   // ---- impedância
   const imp = b.imp || {};
-  if(imp[5] || imp[50]){
-    const rows = ['5', '50'].filter(f => imp[f]), ih = 62 + 40 + rows.length * 36 + 14; yy = icPanel(x, Lx, ly, Lw, ih, 'Impedância bioelétrica (Ω)');
+  if(impKeys(imp).length){
+    const rows = impKeys(imp).slice(0, 4), ih = 62 + 40 + rows.length * 36 + 14; yy = icPanel(x, Lx, ly, Lw, ih, 'Impedância bioelétrica (Ω)');
     const cs = [Lx + 22, Lx + 150, Lx + 250, Lx + 350, Lx + 450, Lx + 550]; x.fillStyle = '#E4EEF1'; icRR(x, Lx + 12, yy, Lw - 24, 34, 8); x.fill();
     ['Freq.', 'Braço E', 'Braço D', 'Tronco', 'Perna E', 'Perna D'].forEach((h, k) => icT(x, h, cs[k], yy + 23, {s:14, w:800})); yy += 40;
     rows.forEach(f => { icT(x, f + ' kHz', cs[0], yy + 24, {s:15, w:700}); SEG.forEach(([k], j) => icT(x, imp[f][k] != null ? f1(imp[f][k]) : '—', cs[j + 1], yy + 24, {s:15})); yy += 36; });
@@ -2627,7 +2635,7 @@ async function bioImgGerar(date){
       yy += 100; });
     ry += bh + 18; }
   // ---- outros
-  const ou = []; if(rcq) ou.push(['Relação cintura-quadril', String(rcq).replace('.', ',')]); if(cint) ou.push(['Cintura', f1(cint.v) + ' cm']); if(quad) ou.push(['Quadril', f1(quad.v) + ' cm']); if(b.agua) ou.push(['Água corporal', f1(b.agua) + ' L']); if(b.tmb) ou.push(['Metabolismo basal', fmt(b.tmb) + ' kcal']);
+  const ou = []; if(rcq) ou.push(['Relação cintura-quadril', String(rcq).replace('.', ',')]); if(cint) ou.push(['Cintura', f1(cint.v) + ' cm']); if(quad) ou.push(['Quadril', f1(quad.v) + ' cm']); if(b.agua) ou.push(['Água corporal', f1(b.agua) + ' L']); if(b.tmb) ou.push(['Metabolismo basal', fmt(b.tmb) + ' kcal']); if(b.gsub) ou.push(['Gordura subcutânea', f1(b.gsub) + ' %']); if(b.smi) ou.push(['Índice de músculo (SMI)', f1(b.smi)]); if(b.pont) ou.push(['Pontuação corporal', f1(b.pont) + ' de 100']);
   if(ou.length){ const oh = 62 + ou.length * 38 + 14; yy = icPanel(x, Rx, ry, Rw, oh, 'Outros indicadores'); ou.forEach(([l, v]) => { icT(x, l, Rx + 22, yy + 25, {s:16, max:Rw - 160}); icT(x, v, Rx + Rw - 22, yy + 25, {s:16, w:800, al:'right'}); yy += 38; }); ry += oh + 18; }
   // ---- gasto
   if(b.peso){ const acts = [['caminhada', 60], ['corrida', 30], ['musculacao', 60], ['beach', 60]]; const gh = 62 + acts.length * 38 + 14, esq = ly + 40 < ry, gx0 = esq ? Lx : Rx, gw0 = esq ? Lw : Rw, gy0 = esq ? ly : ry; yy = icPanel(x, gx0, gy0, gw0, gh, 'Gasto estimado com exercícios');
@@ -6177,14 +6185,14 @@ function proDiario(){ try{ if(proComp() && localStorage.getItem('cf-pro-env') !=
 function proDia(dt){
   const c = dayCalc(dt), d = S.days[dt] || {}, okIds = c.meals.filter(x => x.c.status === 'ok').map(x => x.m.id);
   return {rt:(typeof regTipo === 'function' ? regTipo(d) : null) || '', nd:Array.isArray(d.noDia) ? okIds.filter(id => d.noDia.includes(id)).length : null, pd:d.depois || 0, k:Math.round(c.kcal), ok:c.ok, n:PLAN.length, ag:Math.round(c.water), p:+d.peso || 0, tm:Math.round(c.tr.min), tk:Math.round(c.tr.kcal),
-    t:c.tr.list.map(t => (ACTS[t.t] || {}).n || 'Atividade').slice(0, 3), ex:c.extras.length};
+    t:c.tr.list.map(t => (ACTS[t.t] || {}).n || 'Atividade').slice(0, 3), ex:c.extras.length, ...proExtra(dt, c)};
 }
 function proDados(){
   const dias = {};
-  for(let i = 0; i < 30; i++){ const dt = addDays(today(), -i), d = S.days[dt]; if(d && temRegistro(d)) dias[dt] = proDia(dt); }
+  for(let i = 0; i < PRO_DIAS; i++){ const dt = addDays(today(), -i), d = S.days[dt]; if(d && temRegistro(d)) dias[dt] = proDia(dt); }
   const wl = weightList();
   return {nome:(S.cli && S.cli.nome) || (S.user && S.user.displayName) || '', email:(S.user && S.user.email) || '', desde:S.prof.pro.desde || today(),
-    at:Date.now(), meta:{kcal:Math.round(REF || 0), agua:WATER_GOAL, refeicoes:PLAN.length}, peso:{ini:wl.length ? wl[0].w : null, atual:weightOn(today()).w || null}, dias};
+    at:Date.now(), meta:{kcal:Math.round(REF || 0), agua:WATER_GOAL, refeicoes:PLAN.length}, peso:{ini:wl.length ? wl[0].w : null, atual:weightOn(today()).w || null}, bio:proBio(), v:2, dias};
 }
 async function proSync(){
   if(!proComp()) return;
@@ -6209,7 +6217,7 @@ function proCard(){
       <h2 style="margin-top:12px">${esc(P.nome)}</h2><div class="sub">${esc(P.titulo || proTipoTxt(P))} · ligado desde ${dCurta(pr.desde || today())}</div>
       <p class="tip" style="margin:10px 0 0">O app está com as cores e a marca de ${esc(P.nome)}. As figurinhas de treino e do resumo do dia também saem com a logo.</p></section>
      <section class="card"><h2>O que ${esc(P.nome)} vê</h2>
-      <ul class="pro-ls"><li>Refeições marcadas e calorias de cada dia</li><li>Água, peso e treinos</li><li>Os últimos 30 dias, atualizados quando você registra algo</li></ul>
+      <ul class="pro-ls"><li>Refeições marcadas, calorias e o que você comeu fora do plano</li><li>Água, peso, medidas e bioimpedância</li><li>Treinos, com exercícios, séries e cargas</li><li>Os últimos 60 dias, atualizados quando você registra algo</li></ul>
       <p class="sub" style="margin:6px 0 0">Seu diário (Minha Jornada), cartas, humor e remédios <b>não</b> são compartilhados.</p>
       <p class="tip" id="pro-env" style="margin:10px 0 0">${S.proErr ? '⚠️ Não consegui enviar o resumo agora. Tento de novo no próximo registro.' : esc(env)}</p>
       <button class="ghost" id="pro-agora" data-act="proagora" style="margin-top:8px">Enviar resumo agora</button></section>
@@ -6221,7 +6229,7 @@ function proCard(){
   if(V) return `<section class="card pro-c" id="pro-card"><div class="pro-lg">${proLogoHTML(V)}</div>
      <h2 style="margin-top:12px">${esc(V.nome)}</h2><div class="sub">${esc(V.titulo || proTipoTxt(V))}</div>
      <p style="margin:12px 0 6px">Ao ligar, o app fica com a marca de ${esc(V.nome)} e ${V.tipo === 'nutri' ? 'ela' : 'ele'} passa a ver um resumo dos seus registros:</p>
-     <ul class="pro-ls"><li>Refeições marcadas e calorias</li><li>Água, peso e treinos</li><li>Últimos 30 dias</li></ul>
+     <ul class="pro-ls"><li>Refeições marcadas, calorias e extras</li><li>Água, peso, medidas e bioimpedância</li><li>Treinos com exercícios e cargas</li><li>Últimos 60 dias</li></ul>
      <p class="sub" style="margin:4px 0 12px">Seu diário, cartas, humor e remédios não são compartilhados. Você pode desligar quando quiser.</p>
      <div class="pro-row"><button class="primary" id="pro-ok" data-act="proliga">Ligar e compartilhar</button><button class="ghost" data-act="procanc">Cancelar</button></div></section>`;
   return `<section class="card" id="pro-card"><h2>Ligar ao meu profissional</h2>
@@ -6771,6 +6779,70 @@ async function taFoto(T, url, pos){
 }
 async function taCartao(ref){ const T = taDados(ref); if(!T) throw new Error('sem treino'); if(PROX) await proImg(PROX); return (S.post && S.post.est === 'escuro') ? taCartaoEscuro(T) : taCartaoClaro(T); }
 
+/* ---------- Bioimpedância pela foto: a IA lê o relatório da balança (servidor: lerBio) ---------- */
+const IMP_FQ = ['1', '5', '20', '50', '100', '250', '500', '1000'];
+const impKeys = imp => Object.keys(imp || {}).filter(k => imp[k] && Object.keys(imp[k]).length).sort((a, z) => a - z);
+function bioIAst(){ return S.bioIA = S.bioIA || {fase:'', msg:'', restantes:S.bioIARest != null ? S.bioIARest : null}; }
+function bioIALimpa(){ S.bioPre = null; S.bioPreK = null; S.bioPreDate = null; S.bioIA = null; }
+function bioIABox(){
+  const E = bioIAst(), off = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if(E.fase === 'lendo') return `<div class="bia lendo" role="status"><div class="iae-spin" aria-hidden="true"></div><div><b>Lendo o relatório…</b><span class="sub">Leva uns 10 a 20 segundos.</span></div></div>`;
+  if(S.bioPre) return `<div class="bia ok" role="status"><b>✨ A IA preencheu ${S.bioPreK.length} campo(s).</b><span class="sub">Os campos preenchidos estão marcados. Confira com o relatório antes de salvar: a leitura pode errar.</span><button type="button" class="linkbtn" data-act="bioiadesfaz">Desfazer e limpar</button></div>`;
+  return `<div class="bia">
+    <label class="primary bia-btn${off ? ' dis' : ''}" for="bio-iafile">📷 Preencher pela foto do relatório${off ? '' : `<input id="bio-iafile" type="file" accept="image/*" multiple hidden>`}</label>
+    <span class="sub">${off ? 'Sem internet agora.' : 'Mande o print do relatório da balança ou do exame (até 3 imagens). A IA preenche e você confere.'}${E.restantes != null ? ` · ${E.restantes} leitura(s) restante(s) hoje` : ''}</span>
+    ${E.msg ? `<p class="iae-msg" role="alert">${esc(E.msg)}</p>` : ''}</div>`;
+}
+async function bioIALer(files){
+  const E = bioIAst(); E.msg = '';
+  const fs = Array.from(files || []).filter(f => /^image\//.test(f.type || 'image/')).slice(0, 3);
+  if(!fs.length){ E.msg = 'Escolha uma imagem (print ou foto do relatório).'; render(); return; }
+  E.fase = 'lendo'; render();
+  try{
+    const fotos = [];
+    for(const f of fs){ const r = await lerReduz(f, 2000); fotos.push({tipo:r.tipo, dados:r.dados}); }
+    const r = await pushFn('lerBio')({fotos});
+    if(S.bioIA !== E) return;
+    const d = r.data || {}; E.restantes = S.bioIARest = d.restantes; E.fase = '';
+    if(!d.ok){ E.msg = d.motivo === 'nao-relatorio' ? 'Não encontrei um relatório de bioimpedância nessa imagem. Tente um print mais nítido, com os números aparecendo.' : 'Não consegui ler os números. Tente um print mais nítido ou preencha à mão.'; render(); return; }
+    const d0 = S.bioDate || today(), atual = (S.days[d0] && S.days[d0].bio) || {}, ia = d.bio || {};
+    const ks = Object.keys(ia).filter(k => k !== 'seg' && k !== 'imp');
+    if(ia.seg) ['g', 'm'].forEach(t => Object.keys(ia.seg[t] || {}).forEach(k => ['kg', 'p'].forEach(z => { if(ia.seg[t][k][z] != null) ks.push(`sg-${t}-${k}-${z}`); })));
+    if(ia.imp) Object.keys(ia.imp).forEach(f => Object.keys(ia.imp[f]).forEach(k => ks.push(`imp-${f}-${k}`)));
+    S.bioPre = {...atual, ...ia}; S.bioPreK = ks; S.bioPreN = (S.bioPreN || 0) + 1;
+    if(d.data && !S.bioDate && /^\d{4}-\d{2}-\d{2}$/.test(d.data) && d.data <= today()) S.bioPreDate = d.data;
+    render(); setTimeout(() => { const e = document.querySelector('.bia.ok'); if(e) e.scrollIntoView({block:'center', behavior:'smooth'}); }, 60);
+  }catch(e){ if(S.bioIA !== E) return; E.fase = ''; E.msg = (e && e.message) || 'Não consegui ler agora. Tente de novo.'; render(); }
+}
+document.addEventListener('change', e => { const t = e.target; if(!t || t.id !== 'bio-iafile') return; const fs = t.files; if(fs && fs.length) bioIALer(Array.from(fs)); t.value = ''; });
+
+/* ---------- resumo ampliado para o profissional: refeições, extras, treinos, medidas e bioimpedância ---------- */
+const PRO_DIAS = 62;
+function proMusc(date){
+  return sessoes(date).slice(0, 3).map(sess => {
+    const f = fichaById(sess.f), r = resumoSessao(sess), nomes = {};
+    ((f && f.ex) || []).forEach(e => { nomes[slug(e.n)] = e.n; }); ((S.treino && S.treino.extras) || []).forEach(g => (g.ex || []).forEach(e => { nomes[slug(e.n)] = e.n; }));
+    const grupos = Object.entries(sess.ex || {}).concat(...Object.values(sess.ext || {}).map(g => Object.entries(g)));
+    const ex = grupos.map(([k, arr]) => { const ok = okSets(arr); if(!ok.length) return null; const mx = ok.reduce((m, z) => Math.max(m, numv(z.kg) || 0), 0), rp = ok.map(z => +z.r || 0).filter(Boolean);
+      return [String(nomes[k] || k).slice(0, 40), ok.length, Math.round(mx * 10) / 10, rp.length ? Math.max(...rp) : 0]; }).filter(Boolean).slice(0, 16);
+    return {f:String(f ? f.nome : lbl(sess.f)).slice(0, 40), min:Math.round(r.min || 0), s:r.series || 0, v:Math.round(r.vol || 0), ex};
+  });
+}
+function proExtra(dt, c){
+  const d = S.days[dt] || {}, md = d.med && Object.keys(d.med).length ? Object.fromEntries(MEDS.filter(([k]) => +d.med[k] > 0).map(([k]) => [k, +d.med[k]])) : null;
+  const o = {
+    rf:c.meals.map(x => [String(x.m.name || '').slice(0, 30), x.c.status, Math.round(x.c.kcal)]),
+    xs:c.extras.slice(0, 10).map(e => [String(e.n || '').slice(0, 50), Math.round(+e.kcal || 0), e.ia ? 1 : 0, String(e.meal || '').slice(0, 30)]),
+    tr:c.tr.list.slice(0, 5).map(t => [(ACTS[t.t] || {}).n || 'Atividade', Math.round(+t.min || 0), Math.round(t.kcal || 0)])
+  };
+  const mu = proMusc(dt); if(mu.length) o.mu = mu;
+  if(md && Object.keys(md).length) o.md = md;
+  return o;
+}
+function proBio(){
+  return bioList().slice(-6).map(x => { const b = {...x.b}; delete b.imp; return {d:x.d, ...b}; });
+}
+
 /* ---------- Treino de musculação: ficha, modo treinar, descanso, recordes ---------- */
 const WD_LONG = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 const slug = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'ex';
@@ -7162,7 +7234,7 @@ function render(){
   if(S.mode==='grp'){ head(false); mount('grp-'+(grpSt().atual||'l')+'-'+grpSt().aba, ban+grpView()); return; }
   if(S.mode==='ler'){ head(false); mount('ler-'+(lerSt().fase), ban+lerView()); return; }
   if(S.mode==='rem'){ head(false); mount('rem'+(remSt().ed?'-ed':''), ban+remView()); return; }
-  if(S.mode==='bio'){ head(false); mount('bio', ban+bioForm()); return; }
+  if(S.mode==='bio'){ head(false); mount('bio'+(S.bioPre ? '-ia' + (S.bioPreN || 0) : ''), ban+bioForm()); return; }
   if(S.mode==='biorel'){ head(false); mount('biorel', ban+bioRelView()); const LB=bioList(), dB=(LB.find(z=>z.d===S.bioRel)||LB[LB.length-1]||{}).d; if(dB) setTimeout(()=>bioImgPrep(dB),0); return; }
   if(S.mode==='treino'){ head(false); mount('treino', ban+treinoView()+postSheet()); return; }
   if(S.mode==='rel'){ head(false); mount('rel', ban+relView()); setTimeout(relImgPrep,0); return; }
@@ -7443,9 +7515,10 @@ document.addEventListener('click',e=>{
   if(/^proadm(ok|no|on|off)$/.test(a)){ proAdmAct(a,b); return; }
   if(/^(relper|relnav|relsem|relrap|rimgshare)$/.test(a) && relPerAct(a,b)) return;
   if(a==='rel'){S.relPer='mes'; S.mode='rel'; S.relPdf=null; S.pdfNome=null; render(); window.scrollTo(0,0); return;}
-  if(a==='bionova'){S.plus=false; S.bioDate=null; S.bioConf=null; S.mode='bio'; render(); window.scrollTo(0,0); return;}
-  if(a==='bioedit'){S.bioDate=b.dataset.d; S.bioConf=null; S.mode='bio'; render(); window.scrollTo(0,0); return;}
-  if(a==='bioback'){S.mode='app'; S.tab='evol'; render(); window.scrollTo(0,0); return;}
+  if(a==='bioiadesfaz'){bioIALimpa(); render(); return;}
+  if(a==='bionova'){bioIALimpa(); S.plus=false; S.bioDate=null; S.bioConf=null; S.mode='bio'; render(); window.scrollTo(0,0); return;}
+  if(a==='bioedit'){bioIALimpa(); S.bioDate=b.dataset.d; S.bioConf=null; S.mode='bio'; render(); window.scrollTo(0,0); return;}
+  if(a==='bioback'){bioIALimpa(); S.mode='app'; S.tab='evol'; render(); window.scrollTo(0,0); return;}
   if(a==='biodel'){bioDel(b.dataset.d); return;}
   if(a==='biorel'){S.bioRel=b.dataset.d; S.relPdf=null; S.pdfNome='Bioimpedancia-CheckFit-'+b.dataset.d.split('-').reverse().join('-')+'.pdf'; S.mode='biorel'; render(); window.scrollTo(0,0); return;}
   if(a==='bimgshare'){bimgShare(); return;}
