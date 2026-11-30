@@ -727,6 +727,9 @@ html.pwa .wrap{position:fixed;top:0;bottom:0;left:0;right:0;overflow-y:auto;over
 .tp-l{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #nutri{display:block;min-width:0;max-width:calc(100vw - 190px)}
 .pp-btn{margin-top:8px}
+.pro-ped{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.pro-it{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:10px 0}
+.pro-lgm{width:44px;height:44px;border-radius:10px;background:#fff;box-shadow:0 0 0 1px var(--line);display:grid;place-items:center;overflow:hidden;flex:none}.pro-lgm img{max-width:90%;max-height:90%}
 .logo .pro-bd{width:40px;height:40px;border-radius:11px;overflow:hidden;flex:none;display:grid;place-items:center;box-shadow:0 0 0 1px var(--line)}
 .logo .pro-bd img{width:100%;height:100%;object-fit:contain}
 .logo .pro-nm{font-family:var(--display);font-style:normal;font-weight:800;font-size:19px;letter-spacing:-.3px;line-height:1.05;display:flex;flex-direction:column;color:var(--brand)}
@@ -1025,7 +1028,7 @@ function accessOf(sub){
   if(t) return {ok:false, kind:'vencido', ate:t};
   return {ok:false, kind:'pendente'};
 }
-function access(){ return S.isAdmin ? {ok:true, kind:'admin'} : accessOf(S.sub); }
+function access(){ if(S.isAdmin) return {ok:true, kind:'admin'}; const a = accessOf(S.sub); if(!a.ok){ try{ if(proLibera()) return {ok:true, kind:'pro'}; }catch(e){} } return a; }
 
 function mount(key, html, sticky){
   const app = document.getElementById('app');
@@ -1114,6 +1117,7 @@ function blockView(acc){
     <li>Quando o pagamento for confirmado, esta tela some sozinha.</li>
    </ol>
    ${payBox()}
+   ${proBloqueio()}
    ${zap ? `<a class="primary btnlink" href="${zap}" target="_blank" rel="noopener">Enviar comprovante pelo WhatsApp</a>` : ''}
    ${c.whatsapp ? `<div class="sub">WhatsApp: <b class="num">${esc(c.whatsapp)}</b></div>` : ''}
    <p class="lmsg" id="paymsg" role="status"></p>
@@ -1202,12 +1206,13 @@ function legalView(kind){
 /* ---------- Painel do administrador ---------- */
 const A = {clis:{}, subs:{}, log:[], plans:{}, trns:{}, openT:'', unsubs:[], q:'', f:'todos', open:'', confirm:'', msg:{}, cfgOpen:false};
 function startAdmin(){
+  proAdmStart();
   if(A.unsubs.length) return;
   A.unsubs.push(FS.collection('clientes').onSnapshot(s => { A.clis = {}; s.docs.forEach(d => { A.clis[d.id] = d.data(); }); loadPlans(); render(); }, () => {}));
   A.unsubs.push(FS.collection('assinaturas').onSnapshot(s => { A.subs = {}; s.docs.forEach(d => { A.subs[d.id] = d.data(); }); render(); }, () => {}));
   A.unsubs.push(FS.collection('log').orderBy('em', 'desc').limit(25).onSnapshot(s => { A.log = s.docs.map(d => d.data()); render(); }, () => {}));
 }
-function stopAdmin(){ A.ed = null; A.unsubs.forEach(u => { try{ u(); }catch(e){} }); A.unsubs = []; A.clis = {}; A.subs = {}; A.log = []; A.plans = {}; A.trns = {}; }
+function stopAdmin(){ proAdmStop(); A.ed = null; A.unsubs.forEach(u => { try{ u(); }catch(e){} }); A.unsubs = []; A.clis = {}; A.subs = {}; A.log = []; A.plans = {}; A.trns = {}; }
 function loadPlans(){
   Object.keys(A.clis).forEach(uid => {
     if(uid in A.plans) return; A.plans[uid] = null;
@@ -1250,7 +1255,7 @@ function adminView(){
   </section>`;
   if(!fl.length) h += `<section class="card"><p class="sub" style="margin:0">${rows.length ? 'Nenhum cliente nesse filtro.' : 'Ainda não há clientes. Quando alguém criar conta, aparece aqui.'}</p></section>`;
   fl.forEach(r => { h += clientCard(r); });
-  h += configCard() + logCard();
+  h += proAdmCard() + configCard() + logCard();
   return h;
 }
 function clientCard(r){
@@ -6044,19 +6049,21 @@ const PRO_DEMO = {
     claro:{btn:'#4D0A3F', btnInk:'#FFFFFF', accent:'#7A2466', accentSoft:'#F3E6EF', brand:'#4D0A3F', brand2:'#B8860B'},
     escuro:{btn:'#E0A82A', btnInk:'#2A0622', accent:'#E9BF5C', accentSoft:'#3A1A33', brand:'#F5EAF2', brand2:'#E0A82A'}}
 };
-let PROX = null, PRO_CARR = null, PRO_T = null, PRO_TOPO0 = null;
+let PROX = null, PRO_CARR = null, PRO_T = null, PRO_TOPO0 = null, PRO_OFF = null, PRO_SNAP = null, PRO_SNAPK = '';
+const PRO_GRACA = 7 * 24 * 3600 * 1000;
 const proCod = () => (S.prof && S.prof.pro && S.prof.pro.cod) || '';
 const proLimpa = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 const proTipoTxt = P => P.tipo === 'nutri' ? 'nutricionista' : P.tipo === 'personal' ? 'personal' : 'profissional';
 const proTeste = () => /teste/.test(location.pathname);
-(function(){ try{ const c = proLimpa(new URLSearchParams(location.search).get('pro')); if(c.length >= 4){ localStorage.setItem('cf-pro-conv', c); history.replaceState(null, '', location.pathname); } }catch(e){} })();
+(function(){ try{ const q = new URLSearchParams(location.search), c = proLimpa(q.get('pro')), t = String(q.get('c') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 32); if(c.length >= 4){ localStorage.setItem('cf-pro-conv', c); if(t) localStorage.setItem('cf-pro-convc', JSON.stringify({c, t})); history.replaceState(null, '', location.pathname); } }catch(e){} })();
+function proConvite(cod){ try{ const v = JSON.parse(localStorage.getItem('cf-pro-convc') || 'null'); return v && v.c === cod ? v.t : ''; }catch(e){ return ''; } }
 (function(){ try{ const c = JSON.parse(localStorage.getItem('cf-pro') || 'null'); if(c && c.cod) PROX = c; }catch(e){} })();
 function proCache(P){ try{ if(P){ const c = {...P}; delete c._img; localStorage.setItem('cf-pro', JSON.stringify(c)); } else localStorage.removeItem('cf-pro'); }catch(e){} }
 async function proBusca(cod){
   if(PRO_DEMO[cod]) return {...PRO_DEMO[cod], cod};
   if(!FS) return null;
   const s = await FS.collection('pros').doc(cod).get(); if(!s.exists) return null;
-  const d = s.data(); if(d.ativo === false) return null; return {...d, cod};
+  const d = s.data(); return {...d, cod, off:d.ativo === false};
 }
 function proTema(){
   let el = document.getElementById('pro-tema'); if(!el){ el = document.createElement('style'); el.id = 'pro-tema'; document.head.appendChild(el); }
@@ -6082,10 +6089,43 @@ function proVerifica(){
   if(!S.profOk){ proAplica(); return; }
   const c = proCod();
   try{ const conv = localStorage.getItem('cf-pro-conv'); if(conv){ localStorage.removeItem('cf-pro-conv'); if(!c){ S.proIn = conv; S.proPrev = null; S.proMsg = ''; S.tab = 'mais'; S.maisSec = 'pro'; S.mode = 'app'; setTimeout(() => { proAct('probusca'); }, 0); } } }catch(e){}
-  if(c === (PROX ? PROX.cod : '')){ proAplica(); return; }
-  if(!c){ PROX = null; proCache(null); proAplica(); return; }
+  proEscuta(c);
+  if(PRO_OFF && PRO_OFF.cod === c){ if(PROX){ PROX = null; proCache(null); } proAplica(); return; }
+  if(c === (PROX ? PROX.cod : '')){ proGraca(); proAplica(); return; }
+  if(!c){ PROX = null; PRO_OFF = null; proCache(null); proAplica(); return; }
   if(PRO_CARR === c) return; PRO_CARR = c;
-  proBusca(c).then(P => { PRO_CARR = null; if(proCod() !== c) return; PROX = P; proCache(P); proAplica(); proDiario(); render(); }).catch(() => { PRO_CARR = null; });
+  proBusca(c).then(P => { PRO_CARR = null; if(proCod() !== c) return; if(P && P.off){ PRO_OFF = P; PROX = null; } else { PRO_OFF = null; PROX = P; } proCache(PROX); proAplica(); proDiario(); render(); }).catch(() => { PRO_CARR = null; });
+}
+/* remoção pelo profissional: o resumo ganha removido:true; o paciente tem 7 dias de carência */
+function proEscuta(c){
+  const uid = S.user && S.user.uid, k = c && uid ? c + '/' + uid : '';
+  if(k === PRO_SNAPK) return; if(PRO_SNAP){ try{ PRO_SNAP(); }catch(e){} PRO_SNAP = null; } PRO_SNAPK = k; S.proRem = 0; S.proSt = c && PRO_DEMO[c] ? 'aceito' : (S.prof && S.prof.pro && S.prof.pro.st) || 'pendente';
+  if(!k || !FS || PRO_DEMO[c]) return;
+  PRO_SNAP = FS.collection('pros').doc(c).collection('pacientes').doc(uid).onSnapshot(s => { const d = s.exists ? s.data() : null; if(d){ const st0 = d.status || 'pendente'; if(st0 !== S.proSt){ const antes = S.proSt; S.proSt = st0; if(st0 === 'recusado'){ setTimeout(() => proDesliga(false, 'recusado'), 0); return; } if(st0 === 'aceito'){ if(S.prof.pro && S.prof.pro.st !== 'aceito'){ S.prof.pro.st = 'aceito'; saveProf(); } if(antes === 'pendente'){ toast('Pedido aceito! Seu app está liberado.'); proSync(); } } render(); } }
+    const t = d && d.removido ? (d.removidoEm && d.removidoEm.toMillis ? d.removidoEm.toMillis() : Date.now()) : 0;
+    if(t !== S.proRem){ S.proRem = t; if(t){ clearTimeout(PRO_T); try{ const kk = 'cf-pro-rem-' + c; if(!localStorage.getItem(kk)){ localStorage.setItem(kk, '1'); setTimeout(() => toast((PROX ? PROX.nome : 'O profissional') + ' encerrou o acompanhamento. Veja em Mais › Meu profissional.'), 400); } }catch(e){} } render(); } }, () => {});
+}
+const proRemAte = () => S.proRem ? S.proRem + PRO_GRACA : 0;
+function proGraca(){ if(S.proRem && Date.now() > proRemAte()) proDesliga(true); }
+/* paciente liberado pelo profissional (ativo, não demonstração e sem remoção vencida) */
+function proLibera(){ return !!(PROX && !PROX.off && !PRO_DEMO[PROX.cod] && S.prof && S.prof.pro && S.proSt === 'aceito' && (!S.proRem || Date.now() < proRemAte())); }
+const proAceito = () => S.proSt === 'aceito' || !!(PROX && PRO_DEMO[PROX.cod]);
+function proVinculo(cod){ const uid = S.user && S.user.uid; if(!uid || !FS) return; const r = FS.collection('vinculos').doc(uid); (cod ? r.set({cod, em:NOW_FS()}) : r.delete()).catch(() => {}); }
+function proDesliga(fim, motivo){
+  const P = PROX || PRO_OFF, uid = S.user && S.user.uid;
+  if(P && uid && FS && !S.proRem && motivo !== 'recusado') FS.collection('pros').doc(P.cod).collection('pacientes').doc(uid).delete().catch(() => {});
+  try{ if(P) localStorage.removeItem('cf-pro-rem-' + P.cod); }catch(e){}
+  proVinculo(null); delete S.prof.pro; saveProf(); PROX = null; PRO_OFF = null; S.proRem = 0; proCache(null); S.proConf = false; S.proEnv = 0; clearTimeout(PRO_T); try{ localStorage.removeItem('cf-pro-env'); }catch(e){}
+  S.proSt = ''; proAplica(); toast(motivo === 'recusado' ? (P ? P.nome : 'O profissional') + ' não aceitou o pedido.' : fim ? 'O prazo terminou e o app voltou para o CheckFit.' : 'Desligado. O app voltou para o CheckFit.'); render();
+}
+/* cores do app a partir de uma cor só (cadastro de profissional real) */
+function proLum(h){ const [r, g, b] = proHex(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; }
+function proDeriva(cor){
+  const c = /^#[0-9a-f]{6}$/i.test(cor || '') ? cor : '#16A34A', claro = proLum(c) > .4, esc_ = proMix(c, '#000000', claro ? .55 : .35), lev = proMix(c, '#FFFFFF', .35);
+  return {fundo:'#FFFFFF', fig:claro ? c : lev,
+    claro:{btn:claro ? esc_ : c, btnInk:'#FFFFFF', accent:esc_, accentSoft:proMix(c, '#FFFFFF', .88), brand:proMix(c, '#000000', .6), brand2:claro ? esc_ : c},
+    escuro:{btn:claro ? c : lev, btnInk:proLum(claro ? c : lev) > .4 ? '#111111' : '#FFFFFF', accent:lev, accentSoft:proMix(c, '#000000', .7), brand:'#F2F5FA', brand2:claro ? c : lev},
+    rel:{navy:proMix(c, '#000000', .72), navy2:proMix(c, '#000000', .55), lime:claro ? c : lev}};
 }
 function proImg(P){
   if(!P) return Promise.resolve();
@@ -6127,7 +6167,7 @@ function proTile(x, a, b, h){
 }
 const proNomePdf = () => PROX ? PROX.nome : 'CheckFit';
 /* ---------- resumo enviado ao profissional (só se o cliente autorizou) ---------- */
-const proComp = () => !!(PROX && S.prof.pro && S.prof.pro.comp && S.user && FS);
+const proComp = () => !!(PROX && !S.proRem && S.prof.pro && S.prof.pro.comp && S.user && FS);
 function proAgenda(){ if(!proComp()) return; clearTimeout(PRO_T); PRO_T = setTimeout(() => proSync(), 15000); }
 function proDiario(){ try{ if(proComp() && localStorage.getItem('cf-pro-env') !== today()) proAgenda(); }catch(e){} }
 function proDia(dt){
@@ -6144,7 +6184,10 @@ function proDados(){
 }
 async function proSync(){
   if(!proComp()) return;
-  try{ await FS.collection('pros').doc(PROX.cod).collection('pacientes').doc(S.user.uid).set(proDados()); S.proEnv = Date.now(); S.proErr = 0; try{ localStorage.setItem('cf-pro-env', today()); }catch(e){} }
+  const pr = S.prof.pro || {}, st0 = PRO_DEMO[PROX.cod] ? 'aceito' : (S.proSt === 'aceito' ? 'aceito' : (pr.st || 'pendente'));
+  const base = {nome:(S.cli && S.cli.nome) || (S.user && S.user.displayName) || '', email:(S.user && S.user.email) || '', desde:pr.desde || today(), at:Date.now(), status:st0};
+  if(pr.c) base.c = pr.c;
+  try{ await FS.collection('pros').doc(PROX.cod).collection('pacientes').doc(S.user.uid).set(st0 === 'aceito' ? {...proDados(), ...base} : base); S.proEnv = Date.now(); S.proErr = 0; try{ localStorage.setItem('cf-pro-env', today()); }catch(e){} }
   catch(e){ S.proErr = 1; }
   if(S.tab === 'mais' && S.maisSec === 'pro') render();
 }
@@ -6152,8 +6195,12 @@ async function proSync(){
 /* ---------- tela Mais › Meu profissional ---------- */
 function proCard(){
   const P = PROX, pr = S.prof.pro;
+  if(PRO_OFF && pr) return `<section class="card" id="pro-card"><h2>${esc(PRO_OFF.nome)}</h2><p style="margin:8px 0 12px">Esse profissional não está mais ativo no CheckFit. O app voltou para a marca do CheckFit.</p><button class="primary" id="pro-desl-ok" data-act="prodeslok">Desligar e ligar a outro profissional</button></section>`;
+  const rem = P && pr && S.proRem ? `<section class="card" style="border-color:var(--warn)"><h2>Acompanhamento encerrado</h2><p style="margin:8px 0 6px">${esc(P.nome)} encerrou o seu acompanhamento em ${new Date(S.proRem).toLocaleDateString('pt-BR')}.</p><p class="sub" style="margin:0 0 12px">Você pode continuar usando o app até <b>${new Date(proRemAte()).toLocaleDateString('pt-BR')}</b>. Depois, é só assinar o CheckFit ou ligar a outro profissional. Seus registros continuam com você.</p><button class="ghost" id="pro-desl-ok" data-act="prodeslok">Desligar agora</button></section>` : '';
   if(P && pr){
     const env = S.proEnv ? 'Resumo enviado hoje às ' + new Date(S.proEnv).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}) : (pr.comp ? 'O resumo é enviado sozinho sempre que você registra algo.' : '');
+    if(rem) return rem;
+    if(!proAceito()) return `<section class="card" id="pro-card"><h2>Aguardando ${esc(P.nome)}</h2><p style="margin:8px 0 12px">Seu pedido foi enviado. Assim que ${esc(P.nome)} aceitar, o app é liberado e passa a enviar o resumo dos seus registros.</p><button class="ghost" id="pro-desl-ok" data-act="prodeslok">Cancelar pedido</button></section>`;
     return `<section class="card pro-c" id="pro-card"><div class="pro-lg" style="background:${esc(P.fundo || '#fff')}"><img src="${esc(P.logo || P.marca)}" alt="${esc(P.nome)}"></div>
       <h2 style="margin-top:12px">${esc(P.nome)}</h2><div class="sub">${esc(P.titulo || proTipoTxt(P))} · ligado desde ${dCurta(pr.desde || today())}</div>
       <p class="tip" style="margin:10px 0 0">O app está com as cores e a marca de ${esc(P.nome)}. As figurinhas de treino e do resumo do dia também saem com a logo.</p></section>
@@ -6182,30 +6229,27 @@ function proCard(){
     ${proTeste() ? '<p class="tip" style="margin:10px 0 0">Teste: RMPERF (personal) ou MDNUTRI (nutricionista), profissionais fictícios.</p>' : ''}</section>`;
 }
 function proAct(a, b){
+  if(a === 'probq'){ S.proBq = true; render(); return true; }
   if(a === 'proopen'){ S.tab = 'mais'; S.maisSec = 'pro'; S.mode = 'app'; S.proMsg = ''; render(); window.scrollTo(0, 0); return true; }
   if(a === 'probusca'){
     const el = document.getElementById('pro-cod'), c = proLimpa(el ? el.value : S.proIn); S.proIn = c; S.proMsg = '';
     if(c.length < 4){ S.proMsg = 'Digite o código que o profissional passou.'; render(); return true; }
     const bt = document.getElementById('pro-busca'); if(bt){ bt.disabled = true; bt.textContent = 'Procurando…'; }
-    proBusca(c).then(P => { if(P){ S.proPrev = P; } else S.proMsg = 'Não achei esse código. Confira com o profissional.'; render(); })
+    proBusca(c).then(P => { if(P && P.off) S.proMsg = 'Esse profissional não está ativo no CheckFit no momento.'; else if(P){ S.proPrev = P; } else S.proMsg = 'Não achei esse código. Confira com o profissional.'; render(); })
       .catch(() => { S.proMsg = 'Não consegui procurar agora. Verifique a internet.'; render(); });
     return true;
   }
   if(a === 'procanc'){ S.proPrev = null; render(); return true; }
   if(a === 'proliga'){
     const P = S.proPrev; if(!P) return true;
-    S.prof.pro = {cod:P.cod, nome:P.nome, tipo:P.tipo || '', desde:today(), comp:1}; saveProf();
-    PROX = P; proCache(P); S.proPrev = null; S.proIn = ''; S.proConf = false; proAplica(); proSync(); toast('Pronto! Agora o app está com a marca de ' + P.nome + '.'); render(); window.scrollTo(0, 0); return true;
+    const cv = proConvite(P.cod), dem = !!PRO_DEMO[P.cod];
+    S.prof.pro = {cod:P.cod, nome:P.nome, tipo:P.tipo || '', desde:today(), comp:1, st:dem || cv ? 'aceito' : 'pendente'}; if(cv) S.prof.pro.c = cv; S.proSt = S.prof.pro.st; try{ localStorage.removeItem('cf-pro-convc'); }catch(e){} proVinculo(P.cod);
+    PROX = P; proCache(P); S.proPrev = null; S.proIn = ''; S.proConf = false; proAplica(); proSync().then(() => saveProf()); toast(S.proSt === 'aceito' ? 'Pronto! Agora o app está com a marca de ' + P.nome + '.' : 'Pedido enviado para ' + P.nome + '.'); render(); window.scrollTo(0, 0); return true;
   }
   if(a === 'proagora'){ const bt = document.getElementById('pro-agora'); if(bt){ bt.disabled = true; bt.textContent = 'Enviando…'; } proSync().then(() => toast(S.proErr ? 'Não consegui enviar agora.' : 'Resumo enviado.')); return true; }
   if(a === 'prodesl'){ S.proConf = true; render(); return true; }
   if(a === 'prodeslno'){ S.proConf = false; render(); return true; }
-  if(a === 'prodeslok'){
-    const P = PROX, uid = S.user && S.user.uid;
-    if(P && uid && FS) FS.collection('pros').doc(P.cod).collection('pacientes').doc(uid).delete().catch(() => {});
-    delete S.prof.pro; saveProf(); PROX = null; proCache(null); S.proConf = false; S.proEnv = 0; clearTimeout(PRO_T); try{ localStorage.removeItem('cf-pro-env'); }catch(e){}
-    proAplica(); toast('Desligado. O app voltou para o CheckFit.'); render(); return true;
-  }
+  if(a === 'prodeslok'){ proDesliga(false); return true; }
   return false;
 }
 /* logo do profissional nas figurinhas, no lugar da marca CheckFit */
@@ -6221,6 +6265,60 @@ function proSelo(F){
   const B = fgContorno(fgCortar(tmp)), W = Math.max(F.width, B.width), ov = 92, O = fgCanvas(W, F.height + B.height - ov), o = O.getContext('2d');
   o.drawImage(F, (W - F.width) / 2, 0); o.drawImage(B, (W - B.width) / 2, F.height - ov); return O;
 }
+
+/* ---------- Painel do admin: pedidos e profissionais ---------- */
+function proAdmStart(){
+  if(A.proUn) return; A.pros = {}; A.pedidos = {}; A.proN = {};
+  A.proUn = [FS.collection('proPedidos').onSnapshot(s => { A.pedidos = {}; s.docs.forEach(d => { A.pedidos[d.id] = d.data(); }); render(); }, () => {}),
+    FS.collection('pros').onSnapshot(s => { A.pros = {}; s.docs.forEach(d => { A.pros[d.id] = d.data(); if(!(d.id in A.proN)){ A.proN[d.id] = null; FS.collection('pros').doc(d.id).collection('pacientes').get().then(q => { A.proN[d.id] = q.docs.filter(x => !x.data().removido).length; render(); }).catch(() => {}); } }); render(); }, () => {})];
+}
+function proAdmStop(){ (A.proUn || []).forEach(u => { try{ u(); }catch(e){} }); A.proUn = null; }
+function proAdmCard(){
+  const ped = Object.entries(A.pedidos || {}).filter(([, p]) => p.status === 'pendente'), pros = Object.entries(A.pros || {});
+  const sw = c => `<span style="display:inline-block;width:18px;height:18px;border-radius:5px;background:${esc(c || '#ccc')};vertical-align:-3px;margin-right:6px"></span>`;
+  let h = `<section class="card sum" id="adm-pros"><h2>Profissionais</h2><div class="sub">${pros.length} cadastrado(s) · ${ped.length} pedido(s) aguardando</div>`;
+  ped.forEach(([uid, p]) => { const ocup = A.pros && A.pros[p.cod];
+    h += `<div class="pro-ped"><div class="pro-lg" style="background:#fff;max-width:200px">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : ''}</div>
+      <p style="margin:8px 0 2px"><b>${esc(p.nome)}</b> · ${esc(p.titulo || (p.tipo === 'nutri' ? 'Nutricionista' : p.tipo === 'personal' ? 'Personal' : 'Profissional'))}</p>
+      <p class="sub" style="margin:0">${esc(p.email || '')}${p.whatsapp ? ' · ' + esc(p.whatsapp) : ''}</p>
+      <p class="sub" style="margin:4px 0 8px">${sw(p.cor)}Código pedido: <b>${esc(p.cod)}</b>${ocup ? ' <span style="color:var(--bad)">(já está em uso)</span>' : ''}</p>
+      <div class="pro-row"><button class="primary" id="pa-ok-${uid}" data-act="proadmok" data-u="${uid}" ${ocup ? 'disabled' : ''}>Aprovar</button><button class="ghost" id="pa-no-${uid}" data-act="proadmno" data-u="${uid}">Recusar</button></div></div>`; });
+  pros.sort((a, b) => (a[1].nome || '').localeCompare(b[1].nome || '')).forEach(([cod, p]) => {
+    h += `<div class="pro-it"><span class="pro-lgm">${p.logo ? `<img src="${esc(p.logo)}" alt="">` : ''}</span><span style="flex:1"><b>${esc(p.nome)}</b><small class="sub" style="display:block">${esc(cod)} · ${A.proN[cod] == null ? '…' : A.proN[cod] + ' paciente(s)'} · ${p.ativo === false ? '<span style="color:var(--bad)">desativado</span>' : 'ativo'}</small></span>
+      <button class="ghost" id="pa-t-${cod}" data-act="${p.ativo === false ? 'proadmon' : 'proadmoff'}" data-u="${cod}">${p.ativo === false ? 'Reativar' : 'Desativar'}</button></div>`; });
+  if(!ped.length && !pros.length) h += `<p class="sub" style="margin:8px 0 0">Quando um profissional pedir acesso pelo painel dele, o pedido aparece aqui para você aprovar.</p>`;
+  if(A.proMsg) h += `<p class="lmsg ok" role="status">${esc(A.proMsg)}</p>`;
+  return h + '</section>';
+}
+async function proAdmAct(a, b){
+  const id = b.dataset.u; A.proMsg = '';
+  try{
+    if(a === 'proadmok'){ const p = A.pedidos[id]; if(!p) return; const cod = proLimpa(p.cod), mail = String(p.email || '').toLowerCase();
+      const ex = await FS.collection('pros').doc(cod).get(); if(ex.exists){ A.proMsg = 'O código ' + cod + ' já está em uso.'; render(); return; }
+      const D = proDeriva(p.cor);
+      await FS.collection('pros').doc(cod).set({nome:p.nome, tipo:p.tipo || '', titulo:p.titulo || '', logo:p.logo || '', marca:p.logo || '', ...D, ativo:true, email:mail, uid:id, whatsapp:p.whatsapp || '', desde:today()});
+      const ac = await FS.collection('proAcesso').doc(mail).get(), cods = ac.exists ? (ac.data().cods || []) : [];
+      await FS.collection('proAcesso').doc(mail).set({cods:[...new Set([...cods, cod])]});
+      await FS.collection('proConvites').doc(cod).set({t:proToken()});
+      await FS.collection('proPedidos').doc(id).set({status:'aprovado', cod, aprovadoEm:NOW_FS()}, {merge:true});
+      A.proMsg = p.nome + ' aprovado. Código ' + cod + '.';
+    }
+    if(a === 'proadmno'){ await FS.collection('proPedidos').doc(id).set({status:'recusado', recusadoEm:NOW_FS()}, {merge:true}); A.proMsg = 'Pedido recusado.'; }
+    if(a === 'proadmoff' || a === 'proadmon'){ await FS.collection('pros').doc(id).set({ativo:a === 'proadmon'}, {merge:true}); A.proMsg = a === 'proadmon' ? 'Profissional reativado.' : 'Profissional desativado. Os pacientes dele deixam de ser liberados.'; }
+  }catch(e){ A.proMsg = 'Não consegui salvar agora.'; }
+  render();
+}
+
+/* tela de acesso bloqueado: opção de entrar pelo código do profissional */
+function proBloqueio(){
+  const pr = S.prof && S.prof.pro;
+  if(pr && PROX && !PRO_OFF && !S.proRem && !proAceito()) return proCard();
+  if(pr && PROX && !PRO_OFF && !S.proRem) return `<section class="card" id="pro-bloq"><h2>Conectando a ${esc(PROX.nome)}…</h2><p class="sub" style="margin:6px 0 10px">Se esta tela não sumir em alguns segundos, toque abaixo.</p><button class="ghost" data-act="proagora">Tentar de novo</button> <button class="ghost" id="pro-desl-ok" data-act="prodeslok">Cancelar</button></section>`;
+  if(pr) return proCard();
+  return `<div class="pro-bq">${S.proBq || S.proIn ? proCard() : '<button class="ghost" id="pro-bq" data-act="probq" style="width:100%">Meu nutricionista ou personal usa o CheckFit</button>'}</div>`;
+}
+
+function proToken(){ const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, v => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v % 56]).join(''); }
 
 /* ---------- Postar prato (v60): foto da refeição com nome, itens, calorias e a logo do profissional (sem fundo) ---------- */
 function pratoBtn(date, m, r){
@@ -7298,6 +7396,7 @@ document.addEventListener('click',e=>{
   if(a==='delno'){S.confirmDel=false; render(); return;}
   if(a==='delyes'){deleteAccount(); return;}
   if(a==='afilter'){A.f=b.dataset.v; render(); return;}
+  if(/^proadm(ok|no|on|off)$/.test(a)){ proAdmAct(a,b); return; }
   if(/^(relper|relnav|relsem|relrap|rimgshare)$/.test(a) && relPerAct(a,b)) return;
   if(a==='rel'){S.relPer='mes'; S.mode='rel'; S.relPdf=null; S.pdfNome=null; render(); window.scrollTo(0,0); return;}
   if(a==='bionova'){S.plus=false; S.bioDate=null; S.bioConf=null; S.mode='bio'; render(); window.scrollTo(0,0); return;}
@@ -7342,7 +7441,7 @@ document.addEventListener('click',e=>{
   if(/^mto(g|das)$/.test(a) && mealAct(a,b)) return;
   if(/^(cabre|ctroca|cextra)$/.test(a) && compactoAct(a,b)) return;
   if(/^iae/.test(a) && iaeAct(a,b)) return;
-  if(/^pro(open|busca|canc|liga|agora|desl)/.test(a) && proAct(a,b)) return;
+  if(/^pro(open|busca|canc|liga|agora|desl|bq)/.test(a) && proAct(a,b)) return;
   if(/^(inimodo|initog|iniup|inidn|maisx|maisback)$/.test(a) && casaAct(a,b)) return;
   if(/^(compras|lcback|lcdias|lcopc|lcok|lctenho|lclimpa|lczap|lccopiar)$/.test(a) && comprasAct(a,b)) return;
   if(/^(retrel|retadia|retprazo)$/.test(a) && retornoAct(a,b)) return;

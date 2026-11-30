@@ -42,7 +42,7 @@ button{font:inherit;cursor:pointer}
 .av{width:40px;height:40px;border-radius:50%;background:var(--idle);display:grid;place-items:center;font-weight:800;color:var(--b);flex:none}
 .pc .h b{display:block;font-size:16px}.pc .h small{color:var(--mut);font-size:13px}
 .tag{margin-left:auto;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
-.t-ok{background:var(--okb);color:var(--ok)}.t-w{background:var(--warnb);color:var(--warn)}.t-b{background:var(--badb);color:var(--bad)}
+.t-n{background:#E3ECF7;color:#1D4E89}.t-ok{background:var(--okb);color:var(--ok)}.t-w{background:var(--warnb);color:var(--warn)}.t-b{background:var(--badb);color:var(--bad)}
 .dias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .dia{border-radius:8px;height:30px;display:grid;place-items:center;font-size:11.5px;font-weight:700;color:var(--fg);background:var(--idle)}
 .d3{background:#4ADE80}.d2{background:#BBF7D0}.d1{background:#FDE68A}.d0{background:var(--idle);color:var(--mut)}
@@ -60,6 +60,15 @@ th{font-size:12.5px;color:var(--mut);font-weight:600}
 .login{max-width:420px;margin:40px auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px}
 .login input{width:100%;min-height:46px;border-radius:12px;border:1.5px solid var(--line);padding:0 12px;font:inherit;margin:6px 0 10px}
 .login .bt{width:100%;margin-top:6px}
+.share{display:flex;gap:18px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:4px}
+.share .cod{font-size:15px}.share .cod b{font:800 22px Montserrat,sans-serif;letter-spacing:2px;margin-left:6px}
+.share .lk{font-size:13px;color:var(--mut);word-break:break-all;margin-top:4px}
+.qr{width:150px;height:150px;flex:none;background:#fff;border-radius:12px;padding:6px}.qr svg{width:100%;height:100%}
+.login .sel{width:100%;min-height:46px;border-radius:12px;border:1.5px solid var(--line);padding:0 10px;font:inherit;margin:6px 0 10px;background:#fff}
+.fileb{position:relative;overflow:hidden;display:flex;width:100%;margin:6px 0}.fileb input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.prev{background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0/16px 16px;border-radius:12px;padding:10px;display:grid;place-items:center}.prev img{max-height:120px}
+.pend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 0}
+.lkb{background:none;border:0;color:var(--mut);text-decoration:underline;font:inherit;font-size:13.5px;margin-top:10px;cursor:pointer;padding:0}
 .vz{background:var(--card);border:1px dashed var(--line);border-radius:18px;padding:24px;text-align:center;color:var(--mut)}
 .msg{color:var(--bad);font-weight:600;margin-top:8px}
 .bt:focus-visible,.ch:focus-visible,.pc:focus-visible{outline:3px solid var(--a);outline-offset:2px}
@@ -71,6 +80,7 @@ th{font-size:12.5px;color:var(--mut);font-weight:600}
 <script>
 (function(){
 const FB_CONFIG = {apiKey:"AIzaSyDjgDZD5UfQKrMR4LK1WeFmKumJDpocoUc", authDomain:"dieta-alexandre.firebaseapp.com", projectId:"dieta-alexandre", storageBucket:"dieta-alexandre.firebasestorage.app", messagingSenderId:"937293383921", appId:"1:937293383921:web:c6a75af6cf45f308238150"};
+const APP_PAG = 'teste.html'; // quando a v60 for para o index.html, troque por ''
 const PRO_DEMO = {
   RMPERF:{nome:'RM Performance', tipo:'personal', titulo:'Educador físico', marca:'pros/IMG_0466.png', logo:'pros/IMG_0465.png', fundo:'#061B38', cor:'#FF3B30', ink:'#FFFFFF', b:'#061B38'},
   MDNUTRI:{nome:'Mariana Duarte', tipo:'nutri', titulo:'Nutricionista', marca:'pros/IMG_0468.png', logo:'pros/IMG_0467.png', fundo:'#4D0A3F', cor:'#E0A82A', ink:'#2A0622', b:'#4D0A3F'}
@@ -81,7 +91,7 @@ const hoje = () => iso(new Date()), addD = (s, n) => { const d = new Date(s + 'T
 const difD = (a, b) => Math.round((new Date(a + 'T12:00') - new Date(b + 'T12:00')) / 864e5);
 const fmt = n => Math.round(n).toLocaleString('pt-BR'), f1 = n => (Math.round(n * 10) / 10).toLocaleString('pt-BR');
 const WD = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-const st = {pro:null, cods:[], pacs:[], filtro:'todos', sel:null, demo:false, user:null, msg:'', carregando:false};
+const st = {pend:[], conv:'', confLink:false, form:{}, ped:null, inativo:false, conf:null, copiado:false, pro:null, cods:[], pacs:[], filtro:'todos', sel:null, demo:false, user:null, msg:'', carregando:false};
 let AUTH = null, FS = null;
 
 /* ---------- pacientes fictícios para a demonstração ---------- */
@@ -105,16 +115,16 @@ function resumo(P){
   const ades = reg7.length ? reg7.reduce((a, d) => a + (D[d].n ? D[d].ok / D[d].n : 0), 0) / 7 : 0;
   const pesos = ks.filter(d => D[d].p > 0).map(d => D[d].p), pIni = (P.peso && P.peso.ini) || pesos[0] || null, pAt = (P.peso && P.peso.atual) || pesos[pesos.length - 1] || null;
   const treinos = reg7.filter(d => (D[d].tm || 0) > 0).length;
-  const est = sem >= 3 ? 'b' : (sem >= 1 || ades < .5) ? 'w' : 'ok';
-  return {ult, sem, ult7, reg7:reg7.length, ades, kcal:med(reg7, x => x.k), agua:med(reg7, x => x.ag), treinos, pIni, pAt, est};
+  const novo = !ks.length && difD(td, P.desde || td) < 3, est = novo ? 'n' : sem >= 3 ? 'b' : (sem >= 1 || ades < .5) ? 'w' : 'ok';
+  return {novo, ult, sem, ult7, reg7:reg7.length, ades, kcal:med(reg7, x => x.k), agua:med(reg7, x => x.ag), treinos, pIni, pAt, est};
 }
 const nivel = d => { if(!d) return 0; const r = d.n ? d.ok / d.n : 0; return r >= .8 ? 3 : r >= .5 ? 2 : 1; };
-const semTxt = s => s >= 99 ? 'sem registros' : s === 0 ? 'registrou hoje' : s === 1 ? 'último registro ontem' : 'há ' + s + ' dias sem registrar';
+const semTxt = s => s >= 99 ? 'ainda sem registros' : s === 0 ? 'registrou hoje' : s === 1 ? 'último registro ontem' : 'há ' + s + ' dias sem registrar';
 const iniciais = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
 
 /* ---------- telas ---------- */
 function tema(P){
-  const r = document.documentElement.style; r.setProperty('--fundo', P.fundo || '#0B2E3D'); r.setProperty('--a', P.cor || '#22C55E'); r.setProperty('--ai', P.ink || '#0B2E3D'); r.setProperty('--b', P.b || P.fundo || '#0B2E3D');
+  const c = P.claro, r = document.documentElement.style; r.setProperty('--fundo', c ? c.brand : (P.fundo || '#0B2E3D')); r.setProperty('--a', c ? c.btn : (P.cor || '#22C55E')); r.setProperty('--ai', c ? c.btnInk : (P.ink || '#0B2E3D')); r.setProperty('--b', c ? c.brand : (P.b || P.fundo || '#0B2E3D'));
   document.title = 'Painel · ' + P.nome;
 }
 function topo(){
@@ -123,7 +133,7 @@ function topo(){
    ${st.demo ? '' : '<button class="bt" data-a="sair">Sair</button>'}</div></header>${st.demo ? '<div class="demo">Demonstração com pacientes fictícios. Nenhum dado real aparece aqui.</div>' : ''}`;
 }
 function cartao(P){
-  const R = resumo(P), t = R.est === 'ok' ? ['t-ok', 'Em dia'] : R.est === 'w' ? ['t-w', 'Atenção'] : ['t-b', 'Sumiu'];
+  const R = resumo(P), t = R.est === 'n' ? ['t-n', 'Novo'] : R.est === 'ok' ? ['t-ok', 'Em dia'] : R.est === 'w' ? ['t-w', 'Atenção'] : ['t-b', 'Sumiu'];
   const dias = R.ult7.map(d => { const x = (P.dias || {})[d], nv = nivel(x); return `<div class="dia d${nv}" title="${d}">${x ? Math.round((x.n ? x.ok / x.n : 0) * 100) + '%' : '–'}</div>`; }).join('');
   const lab = R.ult7.map(d => `<span>${WD[new Date(d + 'T12:00').getDay()]}</span>`).join('');
   const dp = R.pIni && R.pAt ? R.pAt - R.pIni : null;
@@ -139,29 +149,49 @@ function cartao(P){
 }
 function detalhe(P){
   const R = resumo(P), D = P.dias || {}, dias = Array.from({length:14}, (_, i) => addD(hoje(), -i));
-  const al = []; if(R.sem >= 3) al.push(`Está há ${R.sem} dias sem registrar. Vale uma mensagem.`); if(R.ades && R.ades < .5) al.push('Menos da metade das refeições no plano nos últimos 7 dias.'); if(P.meta && P.meta.agua && R.agua && R.agua < P.meta.agua * .7) al.push('Água abaixo de 70% da meta.');
+  const al = []; if(R.novo) al.push('Ligou agora e ainda não registrou nada.'); else if(R.sem >= 99) al.push('Ainda não registrou nada. Vale uma mensagem.'); else if(R.sem >= 3) al.push(`Está há ${R.sem} dias sem registrar. Vale uma mensagem.`); if(R.ades && R.ades < .5) al.push('Menos da metade das refeições no plano nos últimos 7 dias.'); if(P.meta && P.meta.agua && R.agua && R.agua < P.meta.agua * .7) al.push('Água abaixo de 70% da meta.');
   const ex = Object.values(D).reduce((a, x) => a + (x.ex || 0), 0);
   return `<section class="det" id="det"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="av">${esc(iniciais(P.nome))}</span><div><h2>${esc(P.nome)}</h2><div style="color:var(--mut);font-size:13.5px">Acompanha desde ${new Date((P.desde || hoje()) + 'T12:00').toLocaleDateString('pt-BR')} · ${semTxt(R.sem)}</div></div><span class="sp" style="flex:1"></span><button class="bt" data-a="fechar">Fechar</button></div>
+    ${st.conf === P.id ? `<div class="alr" style="background:var(--badb);color:var(--bad)">Remover ${esc(P.nome)}? A pessoa some do seu painel e, em 7 dias, o app dela volta para o CheckFit. Os registros continuam com ela.<div class="fl" style="margin:10px 0 0"><button class="bt p" style="background:var(--bad);border-color:var(--bad);color:#fff" data-a="remok" data-id="${esc(P.id)}">Remover</button><button class="bt" data-a="remno">Cancelar</button></div></div>` : ''}
     ${al.map(a => `<div class="alr">⚠️ ${esc(a)}</div>`).join('')}
     <div class="ms" style="margin-top:12px"><div class="m"><b>${R.pIni ? f1(R.pIni) + ' kg' : '–'}</b><span>Peso no início</span></div><div class="m"><b>${R.pAt ? f1(R.pAt) + ' kg' : '–'}</b><span>Peso atual</span></div><div class="m"><b>${P.meta && P.meta.kcal ? fmt(P.meta.kcal) : '–'}</b><span>Meta de kcal do plano</span></div><div class="m"><b>${ex}</b><span>Refeições fora do plano (30 dias)</span></div></div>
     <div class="tw"><table><thead><tr><th>Dia</th><th>Refeições</th><th>Kcal</th><th>Água</th><th>Peso</th><th>Treino</th></tr></thead><tbody>
     ${dias.map(d => { const x = D[d], dt = new Date(d + 'T12:00'); const nm = dt.toLocaleDateString('pt-BR', {weekday:'short', day:'2-digit', month:'2-digit'});
       return x ? `<tr><td>${esc(nm)}</td><td>${x.ok}/${x.n}</td><td>${fmt(x.k)}</td><td>${f1(x.ag / 1000)} L</td><td>${x.p ? f1(x.p) : '–'}</td><td>${x.tm ? esc((x.t || []).join(', ') || 'Treino') + ' · ' + x.tm + ' min' : '–'}</td></tr>`
         : `<tr><td>${esc(nm)}</td><td colspan="5" style="text-align:left;color:var(--mut)">sem registro</td></tr>`; }).join('')}
-    </tbody></table></div></section>`;
+    </tbody></table></div>
+    ${st.conf === P.id ? '' : `<button class="bt" style="margin-top:14px;color:var(--bad)" data-a="rem" data-id="${esc(P.id)}">Remover da minha lista</button>`}</section>`;
+}
+const linkPro = () => location.origin + '/' + APP_PAG + '?pro=' + encodeURIComponent(st.pro.cod) + (st.conv ? '&c=' + st.conv : '');
+function novoToken(){ const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, v => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v % 56]).join(''); }
+function compartilhar(){
+  const who = st.pro.tipo === 'nutri' ? 'pacientes' : 'alunos', msg = 'Olá! Vou acompanhar sua rotina pelo app. Abra este link, crie sua conta e toque em "Ligar e compartilhar": ' + linkPro() + ' (código ' + st.pro.cod + ')';
+  return `<section class="share"><div style="flex:1;min-width:240px"><h2 style="font-size:19px">Convide seus ${who}</h2><p style="color:var(--mut);margin:6px 0 10px">Mande o link ou mostre o QR na consulta: quem entrar por ele já fica ligado a você. Quem só digitar o código aparece em "Aguardando você" para você aceitar.</p>
+    <div class="cod">Código <b>${esc(st.pro.cod)}</b></div><div class="lk">${esc(linkPro())}</div>
+    <div class="fl" style="margin:12px 0 0"><button class="bt p" data-a="copiar">Copiar link</button><a class="bt" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar no WhatsApp</a></div>${st.copiado ? '<p style="color:var(--ok);font-weight:700;margin:8px 0 0">Link copiado.</p>' : ''}${st.demo ? '' : st.confLink ? '<p style="margin:10px 0 0;font-size:14px">Trocar o link? O link antigo para de liberar a entrada direta. <button class="bt" data-a="novolinkok">Trocar</button> <button class="bt" data-a="novolinkno">Cancelar</button></p>' : '<button class="lkb" data-a="novolink">Gerar um link novo</button>'}</div>
+    <div class="qr" id="qr" aria-label="QR code do link"></div></section>`;
+}
+function qr(){ const el = $('#qr'); if(!el || st.demo === 'x') return; const faz = () => { try{ const q = qrcode(0, 'M'); q.addData(linkPro()); q.make(); el.innerHTML = q.createSvgTag({cellSize:5, margin:2, scalable:true}); }catch(e){ el.remove(); } };
+  if(window.qrcode) faz(); else if(!window.__qrL){ window.__qrL = 1; const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; sc.onload = () => { render(); }; sc.onerror = () => { const e2 = $('#qr'); if(e2) e2.remove(); }; document.head.appendChild(sc); } }
+function aguardando(){
+  const L = st.pend; if(!L.length) return '';
+  return `<section class="det" style="margin-top:14px"><h2 style="font-size:19px">Aguardando você (${L.length})</h2><p style="color:var(--mut);margin:4px 0 8px">Pessoas que digitaram o seu código. Só quem você aceitar fica liberado e aparece no painel.</p>
+    ${L.map(p => `<div class="pend"><span class="av">${esc(iniciais(p.nome))}</span><span style="flex:1;min-width:140px"><b>${esc(p.nome || 'Sem nome')}</b><small style="display:block;color:var(--mut)">${esc(p.email || '')}</small></span><button class="bt p" data-a="aceitar" data-id="${esc(p.id)}">Aceitar</button><button class="bt" data-a="recusar" data-id="${esc(p.id)}">Recusar</button></div>`).join('')}</section>`;
 }
 function painel(){
   const L = st.pacs.map(p => ({p, r:resumo(p)})), n = L.length;
   const k = {dia:L.filter(x => x.r.sem === 0).length, sum:L.filter(x => x.r.est === 'b').length, ad:n ? L.reduce((a, x) => a + x.r.ades, 0) / n : 0};
-  const ord = {b:0, w:1, ok:2}; L.sort((a, b) => ord[a.r.est] - ord[b.r.est] || b.r.sem - a.r.sem);
-  const F = L.filter(x => st.filtro === 'todos' || (st.filtro === 'atencao' ? x.r.est !== 'ok' : x.r.est === 'ok'));
+  const ord = {b:0, w:1, n:2, ok:3}; L.sort((a, b) => ord[a.r.est] - ord[b.r.est] || b.r.sem - a.r.sem);
+  const F = L.filter(x => st.filtro === 'todos' || (st.filtro === 'atencao' ? (x.r.est === 'b' || x.r.est === 'w') : x.r.est === 'ok'));
   const ch = (v, t) => `<button class="ch" data-a="filtro" data-v="${v}" aria-pressed="${st.filtro === v}">${t}</button>`;
   const sel = st.sel && st.pacs.find(p => p.id === st.sel);
   return topo() + `<main class="wrap">
     <div class="kpis"><div class="kpi"><b>${n}</b><span>${st.pro.tipo === 'nutri' ? 'pacientes' : 'alunos'} no app</span></div><div class="kpi"><b>${k.dia}</b><span>registraram hoje</span></div><div class="kpi ${k.sum ? 'al' : ''}"><b>${k.sum}</b><span>há 3 dias ou mais sem registrar</span></div><div class="kpi"><b>${Math.round(k.ad * 100)}%</b><span>refeições no plano (média, 7 dias)</span></div></div>
+    ${compartilhar()}
+    ${aguardando()}
     ${sel ? detalhe(sel) : ''}
     <div class="fl" style="margin-top:14px">${ch('todos', 'Todos')}${ch('atencao', 'Precisam de atenção')}${ch('emdia', 'Em dia')}</div>
-    ${n ? `<div class="lista">${F.map(x => cartao(x.p)).join('') || '<div class="vz">Ninguém nesse filtro.</div>'}</div>` : `<div class="vz">Ainda não tem ninguém ligado. Passe o seu código <b>${esc(st.pro.cod)}</b> ou o link <b>checkfitapp.com.br/?pro=${esc(st.pro.cod)}</b> para seus ${st.pro.tipo === 'nutri' ? 'pacientes' : 'alunos'}.</div>`}
+    ${n ? `<div class="lista">${F.map(x => cartao(x.p)).join('') || '<div class="vz">Ninguém nesse filtro.</div>'}</div>` : `<div class="vz">Ainda não tem ninguém ligado. Use o link ou o QR acima para convidar seus ${st.pro.tipo === 'nutri' ? 'pacientes' : 'alunos'}.</div>`}
     <p style="color:var(--mut);font-size:13px;margin-top:18px">Os quadrados mostram a porcentagem das refeições marcadas no plano em cada um dos últimos 7 dias. Os dados chegam quando o ${st.pro.tipo === 'nutri' ? 'paciente' : 'aluno'} registra algo no app.</p></main>`;
 }
 function login(){
@@ -169,26 +199,60 @@ function login(){
     <button class="bt p" data-a="google">Entrar com Google</button>
     <div style="text-align:center;color:var(--mut);margin:12px 0 4px">ou</div>
     <label for="em">E-mail</label><input id="em" type="email" autocomplete="email"><label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password">
-    <button class="bt" data-a="entrar">Entrar</button>${st.msg ? `<div class="msg">${esc(st.msg)}</div>` : ''}</div>`;
+    <button class="bt" data-a="entrar">Entrar</button> <button class="bt" data-a="criar">Criar conta</button>${st.msg ? `<div class="msg">${esc(st.msg)}</div>` : ''}</div>`;
+}
+function pedido(){
+  const P = st.ped;
+  if(P && P.status === 'pendente') return `<div class="login"><h2>Pedido enviado ✓</h2><p style="color:var(--mut)">Recebemos o seu pedido para usar o CheckFit com a marca <b>${esc(P.nome)}</b> e o código <b>${esc(P.cod)}</b>. Assim que for aprovado, esta tela abre o seu painel sozinha.</p><button class="bt" data-a="sair">Sair</button></div>`;
+  const f = st.form; const v = k => esc(f[k] || '');
+  return `<div class="login" style="max-width:520px"><h2>Usar o CheckFit com a sua marca</h2>
+    ${P && P.status === 'recusado' ? '<p class="msg">O pedido anterior não foi aprovado. Confira os dados e envie de novo, ou fale com a CheckFit.</p>' : '<p style="color:var(--mut)">Preencha os dados. Depois da aprovação, o seu painel abre aqui e você recebe o link para os seus pacientes.</p>'}
+    <label for="fn">Nome que aparece no app</label><input id="fn" maxlength="40" value="${v('nome')}" placeholder="Ex.: Dra. Ana Lima">
+    <label for="ft">Você é</label><select id="ft" class="sel"><option value="nutri" ${f.tipo !== 'personal' && f.tipo !== 'outro' ? 'selected' : ''}>Nutricionista</option><option value="personal" ${f.tipo === 'personal' ? 'selected' : ''}>Personal trainer</option><option value="outro" ${f.tipo === 'outro' ? 'selected' : ''}>Outro profissional</option></select>
+    <label for="fr">Registro profissional (CRN, CREF…)</label><input id="fr" maxlength="40" value="${v('titulo')}" placeholder="Ex.: Nutricionista · CRN 12345">
+    <label for="fz">WhatsApp</label><input id="fz" inputmode="tel" maxlength="20" value="${v('whatsapp')}">
+    <label for="fc">Código para os pacientes (letras e números)</label><input id="fc" maxlength="12" value="${v('cod')}" style="text-transform:uppercase;letter-spacing:2px;font-weight:700" placeholder="Ex.: ANALIMA">
+    <label>Logo (PNG de preferência, com fundo transparente)</label><label class="bt fileb">Escolher logo<input type="file" id="fl" accept="image/*"></label>
+    ${f.logo ? `<div class="prev"><img src="${f.logo}" alt="Prévia da logo"></div>` : ''}
+    <label for="fk" style="display:flex;align-items:center;gap:10px;margin-top:10px">Cor principal da marca <input type="color" id="fk" value="${f.cor || '#16A34A'}" style="width:54px;height:40px;border:0;background:none"></label>
+    <button class="bt p" data-a="pedir" style="margin-top:14px">Enviar pedido</button>${st.msg ? `<div class="msg">${esc(st.msg)}</div>` : ''}
+    <button class="bt" data-a="sair" style="margin-top:8px">Sair</button></div>`;
+}
+function lerForm(){ const g = id => ($('#' + id) || {}).value || ''; Object.assign(st.form, {nome:g('fn').trim(), tipo:g('ft'), titulo:g('fr').trim(), whatsapp:g('fz').trim(), cod:g('fc').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12), cor:g('fk')}); }
+function logoReduz(file){ return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => { const i = new Image(); i.onload = () => { const k = Math.min(1, 600 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); let u = c.toDataURL('image/png'); if(u.length > 450000) u = c.toDataURL('image/webp', .9); ok(u); }; i.onerror = no; i.src = r.result; }; r.onerror = no; r.readAsDataURL(file); }); }
+async function enviarPedido(){
+  lerForm(); const f = st.form; st.msg = '';
+  if(f.nome.length < 3){ st.msg = 'Escreva o nome que vai aparecer no app.'; return render(); }
+  if(f.cod.length < 4){ st.msg = 'O código precisa ter pelo menos 4 letras ou números.'; return render(); }
+  if(!f.logo){ st.msg = 'Escolha a sua logo.'; return render(); }
+  try{ const ex = await FS.collection('pros').doc(f.cod).get(); if(ex.exists || PRO_DEMO[f.cod]){ st.msg = 'Esse código já está em uso. Escolha outro.'; return render(); }
+    const ped = {nome:f.nome, tipo:f.tipo, titulo:f.titulo, whatsapp:f.whatsapp, cod:f.cod, logo:f.logo, cor:f.cor || '#16A34A', email:String(st.user.email || '').toLowerCase(), status:'pendente', em:firebase.firestore.FieldValue.serverTimestamp()};
+    await FS.collection('proPedidos').doc(st.user.uid).set(ped); st.ped = ped; render();
+  }catch(e){ st.msg = 'Não consegui enviar agora. Tente de novo.'; render(); }
 }
 function render(){
   const app = $('#app');
   if(st.demo || (st.user && st.pro)) app.innerHTML = painel();
   else if(st.user && st.carregando) app.innerHTML = '<div class="login">Carregando…</div>';
-  else if(st.user) app.innerHTML = `<div class="login"><h2>Sem acesso</h2><p style="color:var(--mut)">O e-mail ${esc(st.user.email)} ainda não está liberado como profissional. Fale com a CheckFit.</p><button class="bt" data-a="sair">Sair</button></div>`;
+  else if(st.user && st.inativo) app.innerHTML = `<div class="login"><h2>Acesso pausado</h2><p style="color:var(--mut)">O seu acesso ao CheckFit está pausado. Fale com a CheckFit para reativar.</p><button class="bt" data-a="sair">Sair</button></div>`;
+  else if(st.user) app.innerHTML = pedido();
   else app.innerHTML = login();
+  qr();
 }
 async function carregar(user){
   st.user = user; st.pro = null; st.pacs = []; if(!user){ render(); return; }
   st.carregando = true; render();
   try{
     const a = await FS.collection('proAcesso').doc(String(user.email || '').toLowerCase()).get();
-    const cods = a.exists ? (a.data().cods || []) : []; if(!cods.length){ st.carregando = false; render(); return; }
+    const cods = a.exists ? (a.data().cods || []) : [];
+    if(!cods.length){ FS.collection('proPedidos').doc(user.uid).onSnapshot(s => { st.ped = s.exists ? s.data() : null; if(st.ped && st.ped.status === 'aprovado'){ location.reload(); return; } st.carregando = false; render(); }, () => { st.carregando = false; render(); }); return; }
     const cod = cods[0], s = await FS.collection('pros').doc(cod).get();
-    st.pro = {...(PRO_DEMO[cod] || {}), ...(s.exists ? s.data() : {}), cod}; tema(st.pro);
-    FS.collection('pros').doc(cod).collection('pacientes').onSnapshot(q => { st.pacs = q.docs.map(d => ({id:d.id, ...d.data()})); st.carregando = false; render(); }, () => { st.msg = 'Sem permissão para ver os pacientes.'; st.carregando = false; render(); });
+    st.pro = {...(PRO_DEMO[cod] || {}), ...(s.exists ? s.data() : {}), cod}; if(st.pro.ativo === false){ st.pro = null; st.inativo = true; st.carregando = false; render(); return; } tema(st.pro);
+    try{ const cv = await FS.collection('proConvites').doc(cod).get(); st.conv = cv.exists ? cv.data().t : ''; if(!st.conv){ st.conv = novoToken(); await FS.collection('proConvites').doc(cod).set({t:st.conv}); } }catch(e){ st.conv = ''; }
+    FS.collection('pros').doc(cod).collection('pacientes').onSnapshot(q => { const all = q.docs.map(d => ({id:d.id, ...d.data()})).filter(p => !p.removido); st.pacs = all.filter(p => p.status === 'aceito'); st.pend = all.filter(p => (p.status || 'pendente') === 'pendente'); st.carregando = false; render(); }, () => { st.msg = 'Sem permissão para ver os pacientes.'; st.carregando = false; render(); });
   }catch(e){ st.carregando = false; st.msg = 'Não consegui carregar agora.'; render(); }
 }
+document.addEventListener('change', e => { if(e.target.id === 'fl' && e.target.files[0]){ lerForm(); logoReduz(e.target.files[0]).then(u => { st.form.logo = u; render(); }).catch(() => { st.msg = 'Não consegui ler essa imagem.'; render(); }); } });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if(!b) return; const a = b.dataset.a;
   if(a === 'ver'){ st.sel = b.dataset.id; render(); setTimeout(() => { const d = $('#det'); if(d) d.scrollIntoView({behavior:'smooth', block:'start'}); }, 30); }
@@ -196,10 +260,24 @@ document.addEventListener('click', e => {
   else if(a === 'filtro'){ st.filtro = b.dataset.v; render(); }
   else if(a === 'sair'){ AUTH && AUTH.signOut(); }
   else if(a === 'google'){ const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt:'select_account'}); AUTH.signInWithPopup(p).catch(() => { st.msg = 'Não consegui entrar com o Google.'; render(); }); }
+  else if(a === 'criar'){ const em = $('#em').value.trim(), pw = $('#pw').value; if(pw.length < 6){ st.msg = 'A senha precisa ter pelo menos 6 caracteres.'; render(); return; } AUTH.createUserWithEmailAndPassword(em, pw).catch(er => { st.msg = er && er.code === 'auth/email-already-in-use' ? 'Esse e-mail já tem conta. Use Entrar.' : 'Não consegui criar a conta. Confira o e-mail.'; render(); }); }
+  else if(a === 'pedir'){ enviarPedido(); }
+  else if(a === 'copiar'){ const t = linkPro(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { st.copiado = true; render(); setTimeout(() => { st.copiado = false; render(); }, 2500); }).catch(() => prompt('Copie o link:', t)); }
+  else if(a === 'aceitar' || a === 'recusar'){ const id = b.dataset.id;
+    if(st.demo){ const p = st.pend.find(x => x.id === id); st.pend = st.pend.filter(x => x.id !== id); if(a === 'aceitar' && p) st.pacs.push({...p, status:'aceito'}); render(); }
+    else FS.collection('pros').doc(st.pro.cod).collection('pacientes').doc(id).update({status:a === 'aceitar' ? 'aceito' : 'recusado', aceitoEm:firebase.firestore.FieldValue.serverTimestamp()}).catch(() => { st.msg = 'Não consegui salvar agora.'; render(); }); }
+  else if(a === 'novolink'){ st.confLink = true; render(); }
+  else if(a === 'novolinkno'){ st.confLink = false; render(); }
+  else if(a === 'novolinkok'){ const t = novoToken(); st.confLink = false; FS.collection('proConvites').doc(st.pro.cod).set({t}).then(() => { st.conv = t; render(); }).catch(() => { st.msg = 'Não consegui trocar o link agora.'; render(); }); }
+  else if(a === 'rem'){ st.conf = b.dataset.id; render(); }
+  else if(a === 'remno'){ st.conf = null; render(); }
+  else if(a === 'remok'){ const id = b.dataset.id; st.conf = null; st.sel = null;
+    if(st.demo){ st.pacs = st.pacs.filter(p => p.id !== id); render(); }
+    else FS.collection('pros').doc(st.pro.cod).collection('pacientes').doc(id).update({removido:true, removidoEm:firebase.firestore.FieldValue.serverTimestamp()}).catch(() => { st.msg = 'Não consegui remover agora.'; render(); }); }
   else if(a === 'entrar'){ AUTH.signInWithEmailAndPassword($('#em').value.trim(), $('#pw').value).catch(() => { st.msg = 'E-mail ou senha incorretos.'; render(); }); }
 });
 const demo = (new URLSearchParams(location.search).get('demo') || '').toUpperCase();
-if(PRO_DEMO[demo]){ st.demo = true; st.pro = {...PRO_DEMO[demo], cod:demo}; tema(st.pro); st.pacs = demoPacs(st.pro.tipo); render(); }
+if(PRO_DEMO[demo]){ st.demo = true; st.pro = {...PRO_DEMO[demo], cod:demo}; tema(st.pro); st.pacs = demoPacs(st.pro.tipo); st.pend = [{id:'p1', nome:'Lucas Ferreira', email:'lucas@exemplo.com', desde:hoje(), dias:{}, status:'pendente'}]; render(); }
 else { render(); try{ firebase.initializeApp(FB_CONFIG); AUTH = firebase.auth(); FS = firebase.firestore(); AUTH.onAuthStateChanged(carregar); }catch(e){ st.msg = 'Não consegui iniciar.'; render(); } }
 })();
 </script>
