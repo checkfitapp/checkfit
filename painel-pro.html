@@ -94,6 +94,12 @@ th{font-size:12.5px;color:var(--mut);font-weight:600}
 .rep.cap{width:900px;max-width:none;border:0;border-radius:0}
 @media print{@page{margin:12mm}body{background:#fff}body *{visibility:hidden}#rep,#rep *{visibility:visible}#rep{position:absolute;left:0;top:0;width:100%;max-width:none;border:0}.noprint{display:none}.rs h3{color:#000}}
 @media(max-width:700px){.rks{grid-template-columns:repeat(2,minmax(0,1fr))}.rh{padding:14px}.rlg{width:70px;height:54px}.rht h2{font-size:20px}.rs{padding:12px 14px}.rep th,.rep td{padding:6px 4px}.rep table{font-size:12.5px}}
+a.bt{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.login{width:calc(100% - 32px)}
+.dmk{background:var(--card);border:1px dashed var(--line);border-radius:18px;padding:14px 16px;margin-top:22px}.dmk summary{font-weight:700;cursor:pointer}
+.dmk input:not([type=color]):not([type=file]),.dmk .sel{width:100%;min-height:44px;border-radius:12px;border:1.5px solid var(--line);padding:0 10px;font:inherit;margin:4px 0 8px;background:#fff}
+.dmk label{display:block;font-size:14px;font-weight:600}
+.fileb{align-items:center;justify-content:center}.dmk .fileb{display:flex;margin:10px 0}
 @media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ms{grid-template-columns:repeat(2,minmax(0,1fr))}.top h1{font-size:18px}.top .lg{width:66px;height:52px}}
 </style>
 </head>
@@ -242,6 +248,7 @@ function painel(){
     ${sel ? (st.rel && st.rel.id === sel.id ? relTela(sel) : detalhe(sel)) : ''}
     <div class="fl" style="margin-top:14px">${ch('todos', 'Todos')}${ch('atencao', 'Precisam de atenção')}${ch('emdia', 'Em dia')}</div>
     ${n ? `<div class="lista">${F.map(x => cartao(x.p)).join('') || '<div class="vz">Ninguém nesse filtro.</div>'}</div>` : `<div class="vz">Ainda não tem ninguém ligado. Use o link ou o QR acima para convidar seus ${st.pro.tipo === 'nutri' ? 'pacientes' : 'alunos'}.</div>`}
+    ${dmCard()}
     <p style="color:var(--mut);font-size:13px;margin-top:18px">Os quadrados mostram a porcentagem das refeições marcadas no plano em cada um dos últimos 7 dias. O ✎ indica dia preenchido depois, e não no próprio dia. Os dados chegam quando o ${st.pro.tipo === 'nutri' ? 'paciente' : 'aluno'} registra algo no app.</p></main>`;
 }
 function login(){
@@ -402,6 +409,35 @@ async function relImagem(P){
   st.relImg = false; render();
 }
 
+/* ---------- demonstração com a marca de outro profissional (só nesta aba, não grava nada) ---------- */
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), rgbHex = a => '#' + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const mixC = (a, b, t) => { const x = hexRgb(a), y = hexRgb(b); return rgbHex(x.map((v, i) => v + (y[i] - v) * t)); };
+const lumC = h => { const [r, g, b] = hexRgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; };
+const codDe = n => (String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/^(DRA?|PROF|PERSONAL|NUTRI)\.?\s+/, '').replace(/[^A-Z0-9]/g, '').slice(0, 10) || 'DEMO');
+function dmCard(){
+  if(!st.demo) return '';
+  const V = st.dm = st.dm || {nome:'', tipo:st.pro.tipo, titulo:'', cor:'#16A34A', logo:''};
+  return `<details class="dmk"${st.dmAberto ? ' open' : ''}><summary>🎨 Mostrar esta demonstração com a marca de outro profissional</summary>
+    <p style="color:var(--mut);font-size:13.5px;margin:8px 0 4px">Fica só nesta aba, para você gravar ou mostrar. Não cria cadastro.</p>
+    <label for="dm-n">Nome</label><input id="dm-n" maxlength="40" value="${esc(V.nome)}" placeholder="Ex.: Dra. Ana Lima">
+    <label for="dm-tp">Tipo</label><select id="dm-tp" class="sel"><option value="nutri"${V.tipo === 'nutri' ? ' selected' : ''}>Nutricionista</option><option value="personal"${V.tipo === 'personal' ? ' selected' : ''}>Personal</option></select>
+    <label for="dm-t">Título (opcional)</label><input id="dm-t" maxlength="40" value="${esc(V.titulo)}" placeholder="Ex.: Nutricionista · CRN 0000">
+    <label for="dm-c" style="display:flex;align-items:center;gap:10px;margin-top:8px">Cor da marca <input type="color" id="dm-c" value="${esc(V.cor)}" style="width:54px;height:40px;border:0;background:none;padding:0;min-height:0;margin:0"></label>
+    <label class="bt fileb">${V.logo ? 'Trocar logo' : 'Escolher logo'}<input type="file" id="dm-f" accept="image/*"></label>
+    ${V.logo ? `<div class="prev"><img src="${V.logo}" alt="Prévia da logo"></div>` : ''}${st.dmMsg ? `<div class="msg">${esc(st.dmMsg)}</div>` : ''}
+    <div class="fl" style="margin:12px 0 0"><button class="bt p" data-a="dmok">Aplicar</button>${st.dmUsada ? '<button class="bt" data-a="dmvolta">Voltar ao exemplo</button>' : ''}</div></details>`;
+}
+function dmLer(){ const V = st.dm, g = id => ($('#' + id) || {}).value; if(g('dm-n') == null) return; V.nome = g('dm-n').trim(); V.tipo = g('dm-tp') || 'nutri'; V.titulo = (g('dm-t') || '').trim(); V.cor = g('dm-c') || V.cor; }
+function dmAplica(V, silencio){
+  const c = /^#[0-9a-f]{6}$/i.test(V.cor) ? V.cor : '#16A34A', cl = lumC(c) > .4, fundo = mixC(c, '#000000', cl ? .6 : .35);
+  st.pro = {nome:V.nome, tipo:V.tipo, titulo:V.titulo, cod:codDe(V.nome), marca:V.logo, logo:V.logo, fundo, cor:c, ink:lumC(c) > .4 ? '#111111' : '#FFFFFF', b:fundo};
+  tema(st.pro); st.logoClara = null; logoClara(V.logo).then(u => { if(u){ st.logoClara = u; render(); } });
+  st.pacs = demoPacs(V.tipo); st.pend = [{id:'p1', nome:'Lucas Ferreira', email:'lucas@exemplo.com', desde:hoje(), dias:{}, status:'pendente'}];
+  st.sel = null; st.rel = null; st.dmUsada = true; st.dmAberto = false; st.dmMsg = '';
+  try{ sessionStorage.setItem('cf-dm', JSON.stringify(V)); }catch(e){}
+  render(); if(!silencio) window.scrollTo(0, 0);
+}
+
 function render(){
   const app = $('#app');
   if(st.demo || (st.user && st.pro)) app.innerHTML = painel();
@@ -425,7 +461,8 @@ async function carregar(user){
     FS.collection('pros').doc(cod).collection('pacientes').onSnapshot(q => { const all = q.docs.map(d => ({id:d.id, ...d.data()})).filter(p => !p.removido); st.pacs = all.filter(p => p.status === 'aceito'); st.pend = all.filter(p => (p.status || 'pendente') === 'pendente'); st.carregando = false; render(); }, () => { st.msg = 'Sem permissão para ver os pacientes.'; st.carregando = false; render(); });
   }catch(e){ st.carregando = false; st.msg = 'Não consegui carregar agora.'; render(); }
 }
-document.addEventListener('change', e => { if((e.target.id === 'rel-ini' || e.target.id === 'rel-fim') && st.rel && e.target.value){ st.rel[e.target.id === 'rel-ini' ? 'ini' : 'fim'] = e.target.value; render(); return; } if(e.target.id === 'fl' && e.target.files[0]){ lerForm(); logoReduz(e.target.files[0]).then(u => { st.form.logo = u; render(); }).catch(() => { st.msg = 'Não consegui ler essa imagem.'; render(); }); } });
+document.addEventListener('toggle', e => { if(e.target.classList && e.target.classList.contains('dmk')) st.dmAberto = e.target.open; }, true);
+document.addEventListener('change', e => { if(e.target.id === 'dm-f' && e.target.files[0]){ dmLer(); logoReduz(e.target.files[0]).then(u => { st.dm.logo = u; st.dmMsg = ''; st.dmAberto = true; render(); }).catch(() => { st.dmMsg = 'Não consegui ler essa imagem.'; st.dmAberto = true; render(); }); return; } if((e.target.id === 'rel-ini' || e.target.id === 'rel-fim') && st.rel && e.target.value){ st.rel[e.target.id === 'rel-ini' ? 'ini' : 'fim'] = e.target.value; render(); return; } if(e.target.id === 'fl' && e.target.files[0]){ lerForm(); logoReduz(e.target.files[0]).then(u => { st.form.logo = u; render(); }).catch(() => { st.msg = 'Não consegui ler essa imagem.'; render(); }); } });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if(!b) return; const a = b.dataset.a;
   if(a === 'ver'){ st.sel = b.dataset.id; st.rel = null; render(); setTimeout(() => { const d = $('#det'); if(d) d.scrollIntoView({behavior:'smooth', block:'start'}); }, 30); }
@@ -435,6 +472,8 @@ document.addEventListener('click', e => {
   else if(a === 'relper'){ st.rel.per = b.dataset.v; if(b.dataset.v === 'c' && !st.rel.ini){ st.rel.ini = addD(hoje(), -29); st.rel.fim = hoje(); } render(); }
   else if(a === 'relpdf'){ const P = st.pacs.find(p => p.id === st.rel.id), t = document.title; document.title = 'Relatório ' + ((P && P.nome) || ''); window.print(); setTimeout(() => { document.title = t; }, 1500); }
   else if(a === 'relimg'){ const P = st.pacs.find(p => p.id === st.rel.id); if(P && !st.relImg) relImagem(P); }
+  else if(a === 'dmok'){ dmLer(); const V = st.dm; if(V.nome.length < 2){ st.dmMsg = 'Escreva o nome do profissional.'; st.dmAberto = true; render(); return; } if(!V.logo){ st.dmMsg = 'Escolha a logo.'; st.dmAberto = true; render(); return; } dmAplica(V); }
+  else if(a === 'dmvolta'){ try{ sessionStorage.removeItem('cf-dm'); }catch(e){} location.reload(); }
   else if(a === 'filtro'){ st.filtro = b.dataset.v; render(); }
   else if(a === 'sair'){ AUTH && AUTH.signOut(); }
   else if(a === 'google'){ const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt:'select_account'}); AUTH.signInWithPopup(p).catch(() => { st.msg = 'Não consegui entrar com o Google.'; render(); }); }
@@ -455,7 +494,7 @@ document.addEventListener('click', e => {
   else if(a === 'entrar'){ AUTH.signInWithEmailAndPassword($('#em').value.trim(), $('#pw').value).catch(() => { st.msg = 'E-mail ou senha incorretos.'; render(); }); }
 });
 const demo = (new URLSearchParams(location.search).get('demo') || '').toUpperCase();
-if(PRO_DEMO[demo]){ st.demo = true; st.pro = {...PRO_DEMO[demo], cod:demo}; tema(st.pro); logoClara(st.pro.marca || st.pro.logo).then(u => { if(u){ st.logoClara = u; render(); } }); st.pacs = demoPacs(st.pro.tipo); st.pend = [{id:'p1', nome:'Lucas Ferreira', email:'lucas@exemplo.com', desde:hoje(), dias:{}, status:'pendente'}]; render(); }
+if(PRO_DEMO[demo]){ st.demo = true; st.pro = {...PRO_DEMO[demo], cod:demo}; tema(st.pro); logoClara(st.pro.marca || st.pro.logo).then(u => { if(u){ st.logoClara = u; render(); } }); st.pacs = demoPacs(st.pro.tipo); st.pend = [{id:'p1', nome:'Lucas Ferreira', email:'lucas@exemplo.com', desde:hoje(), dias:{}, status:'pendente'}]; render(); try{ const V = JSON.parse(sessionStorage.getItem('cf-dm') || 'null'); if(V && V.nome && V.logo){ st.dm = V; dmAplica(V, true); } }catch(e){} }
 else { render(); try{ firebase.initializeApp(FB_CONFIG); AUTH = firebase.auth(); FS = firebase.firestore(); AUTH.onAuthStateChanged(carregar); }catch(e){ st.msg = 'Não consegui iniciar.'; render(); } }
 })();
 </script>
