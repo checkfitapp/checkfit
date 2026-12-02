@@ -131,10 +131,10 @@ function demoPacs(tipo){
     for(let k = 59; k >= sumiu; k--){ const dt = addD(hoje(), -k); if(rnd() > ad + .15) continue;
       const n = 5, ok = Math.min(n, Math.round(n * (ad + rnd() * .3 - .1))); peso -= rnd() * .12;
       const treina = rnd() < ad * .9, tl = k > 0 && rnd() < (1 - ad) * .9, nd = tl ? Math.max(0, ok - 1 - Math.floor(rnd() * 3)) : ok; dias[dt] = {nd, pd:tl ? Date.now() - Math.floor(rnd() * k) * 864e5 : 0, rt:tl ? 'depois' : 'dia', k:Math.round(meta * (.75 + rnd() * .45)), ok, n, ag:Math.round(agua * (.5 + rnd() * .6)), p:k % 3 === 0 ? Math.round(peso * 10) / 10 : 0, tm:treina ? 40 + Math.round(rnd() * 40) : 0, tk:treina ? 250 + Math.round(rnd() * 250) : 0, t:treina ? [['Musculação'], ['Musculação', 'Esteira'], ['Corrida'], ['Beach tennis']][Math.floor(rnd() * 4)] : [], ex:rnd() < .25 ? 1 : 0}; }
-    demoMais(dias, rnd, meta, tipo);
+    demoMais(dias, rnd, meta, tipo); Object.values(dias).forEach(x => { if(x.n) x.pt = Math.round(70 + x.ok * 14 + rnd() * 20); });
     const pf = Math.round(peso * 10) / 10, bio = [{d:addD(hoje(), -45), peso:Math.round((72 + i * 6) * 10) / 10, gord:31 - i, mgord:0, mmusc:48 + i * 2, mesq:28 + i, agua:38 + i, visc:11 - (i % 3), tmb:1600 + i * 40}, {d:addD(hoje(), -8), peso:pf, gord:29.4 - i, mmusc:48.6 + i * 2, mesq:28.4 + i, agua:38.5 + i, visc:10 - (i % 3), tmb:1610 + i * 40}];
     bio.forEach(b => { b.mgord = Math.round(b.peso * b.gord) / 100; b.mmagra = Math.round((b.peso - b.mgord) * 10) / 10; b.imc = Math.round(b.peso / 2.89 * 10) / 10; });
-    return {id:'d' + i, nome, desde:addD(hoje(), -60 + i * 5), at:Date.now() - sumiu * 864e5, meta:{kcal:meta, agua, refeicoes:5}, peso:{ini:72 + i * 6, atual:pf}, bio, v:2, dias};
+    return {id:'d' + i, nome, desde:addD(hoje(), -60 + i * 5), at:Date.now() - sumiu * 864e5, meta:{kcal:meta, agua, refeicoes:5}, peso:{ini:72 + i * 6, atual:pf}, bio, v:2, protMeta:Math.round(pf * 1.6), dias};
   });
 }
 
@@ -299,7 +299,8 @@ function relCalc(P){
   const [ini, fim] = relIntervalo(), D = P.dias || {}, tot = difD(fim, ini) + 1, X = Object.keys(D).filter(d => d >= ini && d <= fim).sort().map(d => ({d, ...D[d]}));
   const n = X.length, soma = f => X.reduce((a, x) => a + (f(x) || 0), 0);
   const ades = soma(x => x.n ? x.ok / x.n : 0), adesNoDia = soma(x => x.n ? (x.nd != null ? x.nd : x.ok) / x.n : 0);
-  const pesos = X.filter(x => x.p > 0), tdias = X.filter(x => (x.tm || 0) > 0);
+  const pesos = X.filter(x => x.p > 0), tdias = X.filter(x => (x.tm || 0) > 0), PT = X.filter(x => x.pt > 0 && x.d !== hoje()), ptMeta = +P.protMeta || 0;
+  const prot = PT.length ? {media:Math.round(PT.reduce((a, x) => a + x.pt, 0) / PT.length), n:PT.length, meta:ptMeta, naMeta:ptMeta ? PT.filter(x => x.pt >= ptMeta * .9).length : 0} : null;
   // refeições do plano
   const rf = {}; X.forEach(x => (x.rf || []).forEach(([nm, s]) => { const r = rf[nm] = rf[nm] || {nm, ok:0, adj:0, extra:0, pend:0, n:0}; r.n++; r[s in r ? s : 'pend']++; }));
   // fora do plano
@@ -313,7 +314,7 @@ function relCalc(P){
   const md = {}; X.forEach(x => Object.entries(x.md || {}).forEach(([k, v]) => { const r = md[k] = md[k] || {ini:v, dIni:x.d, fim:v, dFim:x.d}; r.fim = v; r.dFim = x.d; }));
   // bioimpedância
   const B = (P.bio || []).slice().sort((a, b) => a.d < b.d ? -1 : 1), bioP = B.filter(b => b.d >= ini && b.d <= fim), bioAnt = B.filter(b => b.d < ini).pop() || null, bioUlt = bioP.length ? null : B.filter(b => b.d <= fim).pop() || null;
-  return {ini, fim, tot, X, n, ades:tot ? ades / tot : 0, adesReg:n ? ades / n : 0, adesNoDia:n ? adesNoDia / n : 0, temNoDia:X.some(x => x.nd != null), tarde:X.filter(tardeDia).length,
+  return {prot, ini, fim, tot, X, n, ades:tot ? ades / tot : 0, adesReg:n ? ades / n : 0, adesNoDia:n ? adesNoDia / n : 0, temNoDia:X.some(x => x.nd != null), tarde:X.filter(tardeDia).length,
     kcal:n ? soma(x => x.k) / n : 0, agua:n ? soma(x => x.ag) / n : 0, tdias:tdias.length, tmin:soma(x => x.tm), tk:soma(x => x.tk),
     pIni:pesos.length ? pesos[0] : null, pFim:pesos.length ? pesos[pesos.length - 1] : null, pesos,
     rf:Object.values(rf), xs:Object.values(xs).sort((a, b) => b.q - a.q || b.k - a.k).slice(0, 12), xk, xn:xn || exV1, at:Object.values(at).sort((a, b) => b.q - a.q), ses, exs:Object.values(exs).sort((a, b) => b.q - a.q).slice(0, 14), md, bioP, bioAnt, bioUlt, v2:X.some(x => x.rf)};
@@ -352,6 +353,7 @@ function relatorio(P){
     ${k4(R.kcal ? fmt(R.kcal) : '–', 'kcal médias por dia' + (meta.kcal ? ' · meta ' + fmt(meta.kcal) : ''))}
     ${k4(R.agua ? f1(R.agua / 1000) + ' L' : '–', 'água média' + (meta.agua ? ' · meta ' + f1(meta.agua / 1000) + ' L' : ''))}
     ${k4(R.tdias + (R.tdias === 1 ? ' dia' : ' dias'), 'com treino' + (R.tmin ? ' · ' + fmt(R.tmin) + ' min no total' : ''))}
+    ${R.prot ? k4('≈ ' + fmt(R.prot.media) + ' g', 'proteína por dia em média' + (R.prot.meta ? ' · meta ' + fmt(R.prot.meta) + ' g · ' + R.prot.naMeta + ' de ' + R.prot.n + ' dias na meta' : '')) : ''}
     ${k4(R.pFim ? f1(R.pFim.p) + ' kg' : '–', dp != null ? 'peso · ' + sinal(dp, 1) + ' kg no período' : 'peso registrado')}</div>
     ${R.n ? `<p class="rn">Nos dias com registro, ${Math.round(R.adesReg * 100)}% das refeições foram marcadas no plano${R.temNoDia && Math.round(R.adesNoDia * 100) < Math.round(R.adesReg * 100) ? `; ${Math.round(R.adesNoDia * 100)}% marcadas no próprio dia` : ''}.${R.tarde ? ` ${R.tarde === 1 ? '1 dia foi preenchido' : R.tarde + ' dias foram preenchidos'} depois, e não no próprio dia.` : ''}</p>` : '<p class="rn">Nenhum registro neste período.</p>'}</section>`;
   const peso = R.pesos.length > 1 ? `<section class="rs"><h3>Peso</h3>${linhaSVG(R.pesos.map(x => ({d:x.d, v:x.p})), 'peso')}<p class="rn">De ${f1(R.pIni.p)} kg (${dCu(R.pIni.d)}) para ${f1(R.pFim.p)} kg (${dCu(R.pFim.d)}).${P.peso && P.peso.ini ? ' Peso quando começou no app: ' + f1(P.peso.ini) + ' kg.' : ''}</p></section>` : '';
@@ -375,8 +377,8 @@ function relatorio(P){
     <table><thead><tr><th>Componente</th><th>${dCu(ub.d)}</th>${base ? `<th>${dCu(base.d)}</th><th>Variação</th>` : ''}</tr></thead><tbody>
     ${BIOC.filter(([k]) => ub[k] != null).map(([k, l, u]) => { const dv = base && base[k] != null ? ub[k] - base[k] : null, bom = dv == null || Math.abs(dv) < .05 ? '' : (BIO_MENOS.includes(k) ? dv < 0 : dv > 0) ? 'up' : 'dn';
       return `<tr><td>${l}</td><td><b>${k === 'tmb' ? fmt(ub[k]) : f1(ub[k])}</b> ${u}</td>${base ? `<td>${base[k] != null ? (k === 'tmb' ? fmt(base[k]) : f1(base[k])) : '–'}</td><td class="${bom}">${dv != null ? sinal(dv, k !== 'tmb') : '–'}</td>` : ''}</tr>`; }).join('')}</tbody></table></section>` : '';
-  const dias = R.n ? `<section class="rs qb"><h3>Dia a dia</h3><table class="dd"><thead><tr><th>Dia</th><th>Refeições</th><th>Kcal</th><th>Água</th><th>Peso</th><th>Treino</th></tr></thead><tbody>
-    ${R.X.slice().reverse().map(x => `<tr><td>${new Date(x.d + 'T12:00').toLocaleDateString('pt-BR', {weekday:'short', day:'2-digit', month:'2-digit'})}${tardeDia(x) ? ' <small class="tl2">✎</small>' : ''}</td><td>${x.ok}/${x.n}</td><td>${fmt(x.k)}</td><td>${f1(x.ag / 1000)} L</td><td>${x.p ? f1(x.p) : '–'}</td><td>${x.tm ? x.tm + ' min' : '–'}</td></tr>`).join('')}</tbody></table>${R.tarde ? '<p class="rn">✎ dia preenchido depois.</p>' : ''}</section>` : '';
+  const dias = R.n ? `<section class="rs qb"><h3>Dia a dia</h3><table class="dd"><thead><tr><th>Dia</th><th>Refeições</th><th>Kcal</th><th>Água</th>${R.prot ? '<th>Prot.</th>' : ''}<th>Peso</th><th>Treino</th></tr></thead><tbody>
+    ${R.X.slice().reverse().map(x => `<tr><td>${new Date(x.d + 'T12:00').toLocaleDateString('pt-BR', {weekday:'short', day:'2-digit', month:'2-digit'})}${tardeDia(x) ? ' <small class="tl2">✎</small>' : ''}</td><td>${x.ok}/${x.n}</td><td>${fmt(x.k)}</td><td>${f1(x.ag / 1000)} L</td>${R.prot ? `<td>${x.pt ? x.pt + ' g' : '–'}</td>` : ''}<td>${x.p ? f1(x.p) : '–'}</td><td>${x.tm ? x.tm + ' min' : '–'}</td></tr>`).join('')}</tbody></table>${R.prot ? '<p class="rn">Proteína estimada a partir do que a pessoa marcou (tabela TACO, rótulos e IA). É aproximada.</p>' : ''}${R.tarde ? '<p class="rn">✎ dia preenchido depois.</p>' : ''}</section>` : '';
   const corpo = ehPersonal ? [resumo, peso, ativ, musc, meds, bio, kcal, ref, fora, dias] : [resumo, peso, kcal, ref, fora, meds, bio, ativ, musc, dias];
   return `<article id="rep" class="rep">
     <header class="rh"><div class="rlg"><img src="${esc(st.logoClara || pro.marca || pro.logo || '')}" alt=""></div><div class="rht"><small>Relatório de acompanhamento</small><h2>${esc(P.nome || pac)}</h2><span>${dBR(R.ini)} a ${dBR(R.fim)} · ${R.tot} dias</span></div></header>

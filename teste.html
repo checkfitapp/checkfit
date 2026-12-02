@@ -842,7 +842,7 @@ const fmtL = ml => (ml/1000).toLocaleString('pt-BR',{minimumFractionDigits:1,max
 let REF = 0;
 function computeRef(){return PLAN.reduce((s,m)=>s+m.options[0].items.filter(i=>!i.opt).reduce((a,i)=>a+i.ch[0][2],0),0);}
 function validPlan(p){return p&&Array.isArray(p.meals)&&p.meals.length&&p.meals.every(m=>m&&m.id&&m.name&&Array.isArray(m.options)&&m.options.length&&m.options.every(o=>Array.isArray(o.items)&&o.items.every(it=>it&&it.k&&Array.isArray(it.ch)&&it.ch.length)));}
-function setPlan(p){PLANINFO=p||null; PLAN=p?p.meals:[]; REF=computeRef(); try{ topoProfs(); }catch(e){} }
+function setPlan(p){PLANINFO=p||null; PLAN=p?p.meals:[]; REF=computeRef(); try{ topoProfs(); }catch(e){} try{ if(p) protAgenda(); }catch(e){} }
 
 /* ---------- Estado ---------- */
 const S = {view:'dia', tab:'inicio', aj:ajVazio(), date:ymd(new Date()), days:{}, custom:[], db:null, local:false, timers:{}, ready:false, prof:{...PROF_DEF}, tf:{t:'musculacao',min:60,i:1}, profOpen:false};
@@ -953,6 +953,7 @@ function bindUser(user){
   S.unsubs.push(S.db.doc('config/treino').onSnapshot(s=>{ S.trnOrig = s.exists ? (s.data().origem||'prof') : null; let t=null; if(s.exists){ try{ t=JSON.parse(s.data().json||'null'); }catch(e){} } S.treinoBase=validTreino(t)?t:null; aplicaAjustes(); if(S.ready) render(); },()=>{}));
   S.unsubs.push(S.db.doc('config/plano').onSnapshot(s=>{ S.planOrig = s.exists ? (s.data().origem||'prof') : null; let p=null; if(s.exists){ try{ p=JSON.parse(s.data().json||'null'); }catch(e){} } S.planBase=validPlan(p)?p:null; aplicaAjustes(); S.planReady=true; try{ pushSync(); }catch(e){} if(PLAN.length){ const pi=document.getElementById('planimport'); if(pi) pi.remove(); } render(); },()=>{ S.planReady=true; render(); }));
   S.unsubs.push(S.db.doc('config/ajustes').onSnapshot(s=>{ let a=null; if(s.exists){ try{ a=JSON.parse(s.data().json||'null'); }catch(e){} } S.aj=ajNorm(a); aplicaAjustes(); if(S.ready) render(); },()=>{}));
+  S.unsubs.push(S.db.doc('config/proteina').onSnapshot(s=>{ try{ const m=s.exists?JSON.parse(s.data().json||'{}'):{}; PROT={...m,...PROT}; Object.assign(PROT,m); localStorage.setItem('cf-prot',JSON.stringify(PROT)); }catch(e){} if(S.ready) render(); },()=>{}));
   S.unsubs.push(S.db.doc('config/perfil').onSnapshot(s=>{ S.prof={...PROF_DEF,...(s.exists?s.data():{})}; S.profOk=1; try{ pushSync(); }catch(e){} if(S.ready) render(); },()=>{}));
   render();
 }
@@ -1741,11 +1742,11 @@ function relDados(){
   const nota = relNota(), geradoEm = new Date().toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit', year:'numeric'});
   const kgs = v => String(Math.round(v * 10) / 10).replace('.', ',');
   const stTxt = st => (DAY_STATUS[st] || ['—'])[0];
-  const rg = regResumo(dates);
-  return {rg, per, all, dates, n, d0, td, s, nome, mes, noP, iniP, P, ini, fim, reg, pctPlano, pesoMes, pesoAntes, WL, pIni, pesoPts, porRef, medRows, grp, cargas, nota, geradoEm, kgs, stTxt};
+  const rg = regResumo(dates), pr = protRel(dates.length ? dates : all);
+  return {pr, rg, per, all, dates, n, d0, td, s, nome, mes, noP, iniP, P, ini, fim, reg, pctPlano, pesoMes, pesoAntes, WL, pIni, pesoPts, porRef, medRows, grp, cargas, nota, geradoEm, kgs, stTxt};
 }
 function relView(){
-  const D = relDados(), {rg, per, all, dates, n, s, nome, mes, noP, iniP, P, ini, fim, reg, pctPlano, pesoMes, pIni, pesoPts, porRef, medRows, grp, cargas, nota, geradoEm, kgs, stTxt} = D;
+  const D = relDados(), {pr, rg, per, all, dates, n, s, nome, mes, noP, iniP, P, ini, fim, reg, pctPlano, pesoMes, pIni, pesoPts, porRef, medRows, grp, cargas, nota, geradoEm, kgs, stTxt} = D;
   let h = `<section class="card noprint" id="view-rel"><div class="thead"><div><h2>Relatório ${per === 'sem' ? 'semanal' : per === 'pers' ? 'personalizado' : 'mensal'}</h2><div class="sub">Para levar à nutricionista, ao médico ou ao personal.</div></div><button class="ghost" id="rel-back" data-act="relback">Voltar</button></div>
     <div class="relper"><div class="seg" role="group" aria-label="Período do relatório"><button id="rel-sem" data-act="relper" data-v="sem" aria-pressed="${per === 'sem'}">Semanal</button><button id="rel-mes" data-act="relper" data-v="mes" aria-pressed="${per === 'mes'}">Mensal</button><button id="rel-pers" data-act="relper" data-v="pers" aria-pressed="${per === 'pers'}">Personalizado</button></div>
      ${per === 'pers' ? `<div class="relpers"><label>De<input type="date" id="rel-ini" value="${all[0]}" max="${today()}"></label><label>Até<input type="date" id="rel-fim" value="${all[n - 1]}" max="${today()}"></label>
@@ -1769,6 +1770,10 @@ function relView(){
     <div><b>${s.trN}</b><span>treinos ${noP}</span></div>
     <div><b>${s.wDelta == null ? '—' : (s.wDelta <= 0 ? '−' : '+') + kgs(Math.abs(s.wDelta)) + ' kg'}</b><span>variação de peso ${noP}${s.wEnd ? ' (atual ' + kgs(s.wEnd) + ' kg)' : ''}</span></div>
    </div>${s.deficit > 0 ? `<p class="rnote">Déficit calórico estimado ${noP}: ${fmt(s.deficit)} kcal (≈ ${kgs(s.deficit / 7700)} kg de gordura), considerando a taxa basal informada × 1,2 mais os treinos.</p>` : ''}</section>
+   ${pr ? `<section class="rs"><h2>Proteína (estimativa)</h2><div class="rgrid">
+    <div><b>≈ ${fmt(pr.media)} g</b><span>de proteína por dia em média (${pr.L.length} dias com registro)</span></div>
+    ${pr.M ? `<div><b>${fmt(pr.M.g)} g</b><span>meta por dia${pr.M.padrao ? ' (padrão: 1,6 g/kg)' : ''}</span></div><div><b>${pr.naMeta}</b><span>dias na meta (90% ou mais)</span></div><div><b>${pr.abaixo}</b><span>dias abaixo da meta</span></div>` : ''}
+   </div><p class="rnote">${pr.M ? (pr.media >= pr.M.g * .9 ? 'Na média, a proteína ficou dentro da meta.' : pr.media >= pr.M.g * .7 ? `Na média, ficou um pouco abaixo da meta: faltaram cerca de ${fmt(pr.M.g - pr.media)} g por dia.` : `Na média, ficou abaixo da meta: faltaram cerca de ${fmt(pr.M.g - pr.media)} g por dia.`) + ' ' : ''}${pr.semHoje ? 'Hoje ainda não entra na média. ' : ''}Proteína estimada pela tabela TACO, por rótulos e por IA a partir do que foi marcado. É aproximada e não substitui o cálculo da nutricionista.${pr.falta ? ' Alguns alimentos ainda estavam sem estimativa.' : ''}</p></section>` : ''}
    ${pesoPts.length ? `<section class="rs"><h2>Peso</h2><div class="rtwo"><div>${lineChart(pesoPts, {color:'#0B2E3D', un:'kg', label:'Peso ' + noP, meta:P.meta})}</div>
      <table class="rt"><tr><th>${iniP}</th><td>${kgs(pesoPts[0].v)} kg</td></tr><tr><th>Atual</th><td>${kgs(pesoPts[pesoPts.length - 1].v)} kg</td></tr><tr><th>${per === 'sem' ? 'Na semana' : 'No mês'}</th><td>${(pesoPts[pesoPts.length - 1].v - pesoPts[0].v <= 0 ? '−' : '+') + kgs(Math.abs(pesoPts[pesoPts.length - 1].v - pesoPts[0].v))} kg</td></tr>${pIni ? `<tr><th>Peso inicial</th><td>${kgs(pIni.v)} kg${pIni.d ? ' <small>' + parse(pIni.d).toLocaleDateString('pt-BR') + '</small>' : ''}</td></tr><tr><th>Desde o início</th><td><b>${(pesoPts[pesoPts.length - 1].v - pIni.v <= 0 ? '−' : '+') + kgs(Math.abs(pesoPts[pesoPts.length - 1].v - pIni.v))} kg</b></td></tr>` : ''}${P.meta ? `<tr><th>Meta</th><td>${kgs(P.meta)} kg</td></tr>` : ''}<tr><th>Pesagens ${noP}</th><td>${pesoMes.length}</td></tr></table></div></section>` : ''}
    ${medRows.length ? `<section class="rs"><h2>Medidas corporais</h2><table class="rt full"><thead><tr><th>Medida</th><th>${iniP}</th><th>Última</th><th>${per === 'sem' ? 'Na semana' : 'No mês'}</th><th>Desde o início</th></tr></thead><tbody>
@@ -6188,14 +6193,14 @@ function proDiario(){ try{ if(proComp() && localStorage.getItem('cf-pro-env') !=
 function proDia(dt){
   const c = dayCalc(dt), d = S.days[dt] || {}, okIds = c.meals.filter(x => x.c.status === 'ok').map(x => x.m.id);
   return {rt:(typeof regTipo === 'function' ? regTipo(d) : null) || '', nd:Array.isArray(d.noDia) ? okIds.filter(id => d.noDia.includes(id)).length : null, pd:d.depois || 0, k:Math.round(c.kcal), ok:c.ok, n:PLAN.length, ag:Math.round(c.water), p:+d.peso || 0, tm:Math.round(c.tr.min), tk:Math.round(c.tr.kcal),
-    t:c.tr.list.map(t => (ACTS[t.t] || {}).n || 'Atividade').slice(0, 3), ex:c.extras.length, ...proExtra(dt, c)};
+    t:c.tr.list.map(t => (ACTS[t.t] || {}).n || 'Atividade').slice(0, 3), ex:c.extras.length, ...proExtra(dt, c), ...(() => { const P = dayProt(dt); return P.tem && P.g ? {pt:P.g} : {}; })()};
 }
 function proDados(){
   const dias = {};
   for(let i = 0; i < PRO_DIAS; i++){ const dt = addDays(today(), -i), d = S.days[dt]; if(d && temRegistro(d)) dias[dt] = proDia(dt); }
   const wl = weightList();
   return {nome:(S.cli && S.cli.nome) || (S.user && S.user.displayName) || '', email:(S.user && S.user.email) || '', desde:S.prof.pro.desde || today(),
-    at:Date.now(), meta:{kcal:Math.round(REF || 0), agua:WATER_GOAL, refeicoes:PLAN.length}, peso:{ini:wl.length ? wl[0].w : null, atual:weightOn(today()).w || null}, bio:proBio(), v:2, dias};
+    at:Date.now(), meta:{kcal:Math.round(REF || 0), agua:WATER_GOAL, refeicoes:PLAN.length}, peso:{ini:wl.length ? wl[0].w : null, atual:weightOn(today()).w || null}, bio:proBio(), v:2, ...(() => { const M = protMeta(); return M ? {protMeta:M.g} : {}; })(), dias};
 }
 async function proSync(){
   if(!proComp()) return;
@@ -6887,6 +6892,70 @@ function prvAct(a){
 document.addEventListener('change', async e => { const t = e.target; if(!t || t.id !== 'prv-file') return; const f = t.files && t.files[0]; t.value = ''; if(!f) return; prvLer();
   try{ prvSt().logo = await prvLogo(f); prvSt().msg = ''; }catch(er){ prvSt().msg = 'Não consegui abrir essa imagem.'; } render(); });
 
+/* ---------- Proteína estimada do dia: plano (a IA estima cada alimento uma vez e o app guarda), extras pela tabela TACO ou pela IA ---------- */
+let PROT = (() => { try{ return JSON.parse(localStorage.getItem('cf-prot') || '{}') || {}; }catch(e){ return {}; } })();
+const protKey = (n, q) => semAc(String(n || '') + '|' + String(q || '')).replace(/\s+/g, ' ').trim().slice(0, 140);
+const protItem = ch => { const v = PROT[protKey(ch[0], ch[1])]; return v == null ? null : +v; };
+function protExtra(e){
+  if(+e.p > 0) return +e.p;
+  if(e.taco != null && +e.g > 0 && TACO[e.taco]) return (+TACO[e.taco][3] || 0) * e.g / 100;
+  const v = PROT[protKey(e.n, '')]; return v == null ? null : +v;
+}
+function dayProt(date){
+  const d = day(date); let g = 0, falta = 0, tem = false;
+  PLAN.forEach(m => { const r = (d.meals || {})[m.id]; if(!r) return;
+    (r.extras || []).forEach(e => { tem = true; const v = protExtra(e); if(v == null) falta++; else g += v; });
+    if(r.skip) return; const oi = r.opt || 0, opt = m.options[oi] || m.options[0];
+    opt.items.forEach(it => { const ir = itemRec(r, oi, it.k); if(!ir.on) return; tem = true; if(it.w && !(it.ch[0][2] > 0)) return; const v = protItem(it.ch[ir.c || 0] || it.ch[0]); if(v == null) falta++; else g += v * (ir.m || 1); });
+  });
+  return {g:Math.round(g), falta, tem};
+}
+function protMeta(){
+  const P = S.prof || {}; if(+P.protMeta > 0) return {g:Math.round(+P.protMeta), padrao:false};
+  const w = weightOn(today()).w; return w ? {g:Math.round(w * 1.6), padrao:true} : null;
+}
+function protNivel(g, meta, hojeAinda){
+  if(!meta) return null; const p = g / meta;
+  if(p >= .9) return {cls:'s-ok', txt:'na meta'};
+  if(hojeAinda) return {cls:'s-idle', txt:'faltam ' + fmt(meta - g) + ' g'};
+  return p >= .7 ? {cls:'s-warn', txt:'um pouco abaixo'} : {cls:'s-bad', txt:'abaixo da meta'};
+}
+function protLinha(date){
+  const P = dayProt(date), M = protMeta(); if(!P.tem) return ''; protAgenda();
+  const hoje = date === today() && new Date().getHours() < 21, nv = M ? protNivel(P.g, M.g, hoje) : null;
+  return `<div class="line"><span>Proteína ${nv ? `<span class="pill ${nv.cls}">${nv.txt}</span>` : ''}</span><span class="num">${P.falta && !P.g ? 'calculando…' : '≈ ' + fmt(P.g) + ' g' + (M ? ' de ' + fmt(M.g) + ' g' : '')}</span></div>
+    ${P.falta && P.g ? `<div class="sub" style="padding:2px 0 4px">Ainda calculando ${P.falta} alimento(s); o total pode subir.</div>` : ''}${M && M.padrao ? `<div class="sub" style="padding:2px 0 4px">Meta padrão de 1,6 g por kg de peso. Ajuste com sua nutricionista em Perfil › Meus dados.</div>` : ''}`;
+}
+function protPend(){
+  const vistos = {}, out = [], add = (n, q) => { const k = protKey(n, q); if(!n || PROT[k] != null || vistos[k] || protTentados[k]) return; vistos[k] = 1; out.push({n:String(n).slice(0, 120), q:String(q || '').slice(0, 60), k}); };
+  PLAN.forEach(m => m.options.forEach(o => o.items.forEach(it => { if(it.w && !(it.ch[0][2] > 0)) return; it.ch.forEach(ch => add(ch[0], ch[1])); })));
+  for(let i = 0; i < 62; i++){ const d = S.days[addDays(today(), -i)]; if(!d || !d.meals) continue; Object.values(d.meals).forEach(r => (r.extras || []).forEach(e => { if(!(+e.p > 0) && !(e.taco != null && +e.g > 0)) add(e.n, ''); })); }
+  return out;
+}
+let protRodando = false, protTimer = null; const protTentados = {};
+function protAgenda(){ if(protTimer || protRodando) return; protTimer = setTimeout(() => { protTimer = null; protSync(); }, 2500); }
+async function protSync(){
+  if(protRodando || !S.user || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  try{ const t = +localStorage.getItem('cf-prot-erro') || 0; if(Date.now() - t < 3 * 3600e3) return; }catch(e){}
+  const pend = protPend().slice(0, 150); if(!pend.length) return;
+  protRodando = true;
+  try{
+    const r = await pushFn('estimarProteina')({itens:pend.map(x => ({n:x.n, q:x.q}))}), res = (r.data && r.data.res) || [];
+    res.forEach(x => { const p = pend[x.i]; if(p) PROT[p.k] = x.g; });
+    pend.forEach(p => { protTentados[p.k] = 1; });
+    try{ localStorage.setItem('cf-prot', JSON.stringify(PROT)); }catch(e){}
+    if(S.db && res.length){ try{ await S.db.doc('config/proteina').set({json:JSON.stringify(PROT), atualizado:new Date().toISOString()}); }catch(e){} }
+    if(!res.length) throw new Error('vazio');
+    protRodando = false; render(); if(protPend().length) protAgenda();
+  }catch(e){ protRodando = false; try{ localStorage.setItem('cf-prot-erro', String(Date.now())); }catch(_){} }
+}
+function protRel(dates){
+  const tarde = new Date().getHours() >= 21, L = dates.filter(d => d !== today() || tarde).map(d => ({d, ...dayProt(d)})).filter(x => x.tem && x.g > 0), M = protMeta();
+  if(!L.length) return null;
+  const media = L.reduce((a, x) => a + x.g, 0) / L.length, naMeta = M ? L.filter(x => x.g >= M.g * .9).length : 0;
+  return {L, media:Math.round(media), M, naMeta, abaixo:M ? L.length - naMeta : 0, falta:L.some(x => x.falta), semHoje:dates.includes(today()) && !tarde};
+}
+
 /* ---------- Treino de musculação: ficha, modo treinar, descanso, recordes ---------- */
 const WD_LONG = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 const slug = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'ex';
@@ -7344,6 +7413,7 @@ function profileCard(){
     <label for="pf-idade">Idade<input id="pf-idade" inputmode="numeric" value="${p.idade??''}"></label>
     <label for="pf-sexo">Sexo<select id="pf-sexo" style="border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 10px;min-height:44px;color:var(--fg);font-size:16px"><option value="">—</option><option value="M"${p.sexo==='M'?' selected':''}>Masculino</option><option value="F"${p.sexo==='F'?' selected':''}>Feminino</option></select></label>
     <label for="pf-agua">Meta de água (ml por dia)<input id="pf-agua" inputmode="numeric" value="${p.agua??''}" placeholder="${(PLANINFO&&PLANINFO.agua)||2000}"></label>
+    <label for="pf-prot">Meta de proteína (g por dia)<input id="pf-prot" inputmode="numeric" value="${p.protMeta??''}" placeholder="${(()=>{const w=weightOn(today()).w; return w?Math.round(w*1.6)+' (padrão)':'ex.: 120';})()}"></label>
     <button type="submit" class="primary" style="grid-column:1/-1">Salvar meus dados</button>
    </form>
    <p class="tip" style="margin:10px 0 0">O gasto do dia é a taxa basal × 1,2 (rotina de escritório) mais o que os treinos queimam a mais que o repouso.</p>
@@ -7441,6 +7511,7 @@ function daySummary(date,c){
     ${c.meals.map(x=>`<div class="line"><span>${x.m.time} · ${x.m.name} ${pill(MEAL_STATUS,x.c.status)}</span><span class="num">${fmt(x.c.kcal)} kcal</span></div>`).join('')}
     ${c.tr.list.length?`<div class="line"><span>Treinos (${c.tr.list.map(t=>(ACTS[t.t]||ACTS.outro).n).join(', ')})</span><span class="num" style="color:var(--fire)">−${fmt(c.tr.kcal)} kcal</span></div>`:''}
     <div class="line"><span>Água</span><span class="num">${fmtL(c.water)} L de ${fmtL(WATER_GOAL)} L</span></div>
+    ${protLinha(date)}
     <div class="line"><span>Total do dia</span><span class="num">${fmt(c.kcal)} kcal</span></div>
     <div class="line"><span>Diferença para a referência</span><span class="num">${c.status==='vazio'?'—':(diff>0?'+':'')+fmt(diff)+' kcal'}</span></div>
     ${c.extras.length?`<div class="line"><span>Extras</span><span>${c.extras.map(e=>esc(e.n)).join(', ')}</span></div>`:''}
@@ -7660,7 +7731,7 @@ document.addEventListener('submit',e=>{
   const date=S.date, num=id=>{const v=parseFloat((document.getElementById(id).value||'').replace(',','.')); return v>0?v:null;};
   if(f.matches('.tform')){ if(!(S.tf.min>0)){document.getElementById('tm').focus();return;} const d=S.days[date]||(S.days[date]={meals:{}}); d.treinos=Array.isArray(d.treinos)?d.treinos:[]; d.treinos.push({t:S.tf.t,min:Math.round(S.tf.min),i:S.tf.i,ini:Date.now()}); save(date); render(); }
   else if(f.matches('.pform')){ const v=num('pw'); if(!v||v<30||v>300){document.getElementById('pw').focus();return;} const d=S.days[date]||(S.days[date]={meals:{}}); d.peso=Math.round(v*10)/10; save(date); render(); }
-  else { S.prof={...S.prof, tmb:num('pf-tmb'), meta:num('pf-meta'), altura:num('pf-alt'), idade:num('pf-idade'), sexo:(document.getElementById('pf-sexo')||{}).value||'', agua:num('pf-agua'), pini:num('pf-pini'), dini:(document.getElementById('pf-dini')||{}).value||''}; saveProf(); S.profOpen=false; render(); }
+  else { S.prof={...S.prof, tmb:num('pf-tmb'), meta:num('pf-meta'), altura:num('pf-alt'), idade:num('pf-idade'), sexo:(document.getElementById('pf-sexo')||{}).value||'', agua:num('pf-agua'), protMeta:num('pf-prot'), pini:num('pf-pini'), dini:(document.getElementById('pf-dini')||{}).value||''}; saveProf(); S.profOpen=false; render(); }
 });
 function addWater(date,ml){if(!(ml>0))return; const d=S.days[date]||(S.days[date]={meals:{}}); d.agua=Array.isArray(d.agua)?d.agua:[]; d.agua.push(Math.round(ml)); save(date); render();}
 document.addEventListener('submit',e=>{
