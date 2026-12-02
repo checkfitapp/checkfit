@@ -5,7 +5,8 @@
    - lembretesTick: a cada 15 min envia os lembretes do dia (refeições, água, peso, sequência, cartas, suplementos e remédios)
    - lerPlano: lê o plano alimentar (foto ou PDF) com IA e devolve no formato do app
    - estimarRefeicao: estima calorias de comida fora do plano
-   - lerBio: lê o relatório da balança de bioimpedância (print ou foto) e devolve os campos do app */
+   - lerBio: lê o relatório da balança de bioimpedância (print ou foto) e devolve os campos do app
+   - estimarProteina: estima os gramas de proteína dos alimentos do plano e dos extras sem tabela */
 const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {onTaskDispatched} = require('firebase-functions/v2/tasks');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
@@ -594,4 +595,55 @@ exports.lerBio = onCall({secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memo
   if (!Object.keys(bio).length) return {ok: false, motivo: 'vazio', restantes};
   const data = /^\d{4}-\d{2}-\d{2}$/.test(String(r.data || '')) ? r.data : '';
   return {ok: true, bio, data, restantes};
+});
+
+/* ---------- Proteína: estima os gramas de proteína de cada alimento do plano (uma vez; o app guarda o resultado) ---------- */
+const PROT_MODELO = 'claude-haiku-5-5';
+const PROT_LIMITE_DIA = 8;
+const PROT_INSTRUCOES = `Você estima gramas de PROTEÍNA de alimentos para o app CheckFit, usado por brasileiros que seguem um plano alimentar.
+Para cada item você recebe o nome e a quantidade (pode estar vazia). Devolva quantos gramas de proteína tem AQUELA quantidade.
+Regras:
+- Use a Tabela TACO (Unicamp) e rótulos de produtos comuns no Brasil. Ex.: frango grelhado tem cerca de 32 g de proteína a cada 100 g; ovo inteiro cerca de 6 g por unidade; Yopro 160 g tem 15 g (o de 250 g tem 25 g, a garrafinha 250 ml 15 g); whey: cerca de 24 g por dose de 30 g.
+- Medidas caseiras: colher de sopa cheia de arroz ≈ 25 g; concha de feijão ≈ 90 g; filé ou bife médio ≈ 100 g; pedaço médio de carne ≈ 80 a 100 g; fatia de pão de forma ≈ 25 g; fatia de queijo ≈ 20 g; pote de iogurte ≈ 170 g.
+- Sem quantidade: considere uma porção comum para um adulto.
+- Água, café ou chá sem leite, temperos, adoçante e óleo têm 0.
+- Arredonde para uma casa decimal. Não invente itens; responda um valor para cada índice recebido.
+- Responda SEMPRE chamando a ferramenta salvar_proteina uma única vez.`;
+const PROT_SCHEMA = {type: 'object', properties: {itens: {type: 'array', items: {type: 'object', properties: {i: {type: 'integer'}, g: {type: 'number'}}, required: ['i', 'g']}}}, required: ['itens']};
+exports.estimarProteina = onCall({secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memory: '256MiB'}, async (req) => {
+  const uid = req.auth && req.auth.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Entre no app primeiro.');
+  const lista = Array.isArray((req.data || {}).itens) ? req.data.itens.slice(0, 150) : [];
+  const itens = lista.map((x) => ({n: String((x && x.n) || '').trim().slice(0, 120), q: String((x && x.q) || '').trim().slice(0, 60)})).filter((x) => x.n);
+  if (!itens.length) return {ok: true, res: []};
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), usoRef = db.doc(`iaUso/${uid}`);
+  const uso = await db.runTransaction(async (t) => {
+    const s = await t.get(usoRef), u = s.exists ? s.data() : {};
+    const n = u.protDia === hoje ? (u.protN || 0) : 0;
+    if (n >= PROT_LIMITE_DIA) return -1;
+    t.set(usoRef, {protDia: hoje, protN: n + 1, protTotal: (u.protTotal || 0) + 1}, {merge: true});
+    return n + 1;
+  });
+  if (uso < 0) throw new HttpsError('resource-exhausted', 'Limite de cálculos de proteína de hoje atingido. Amanhã continua.');
+  const texto = itens.map((x, i) => `${i}. ${x.n}${x.q ? ' — ' + x.q : ''}`).join('\n');
+  let resp;
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {'x-api-key': String(ANTHROPIC_API_KEY.value() || '').trim(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
+      body: JSON.stringify({model: PROT_MODELO, max_tokens: 4000, system: PROT_INSTRUCOES,
+        tools: [{name: 'salvar_proteina', description: 'Salva os gramas de proteína de cada item, pelo índice.', input_schema: PROT_SCHEMA}],
+        tool_choice: {type: 'auto'}, messages: [{role: 'user', content: 'Itens (índice. nome — quantidade):\n' + texto}]})
+    });
+    resp = await r.json().catch(() => ({}));
+    if (!r.ok) { console.error('PROT erro', r.status, JSON.stringify(resp).slice(0, 400)); throw new Error('api ' + r.status); }
+  } catch (e) {
+    await usoRef.set({protN: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {});
+    throw new HttpsError('unavailable', 'Não consegui calcular a proteína agora. Tento de novo mais tarde.');
+  }
+  const bloco = (resp.content || []).find((c) => c.type === 'tool_use' && c.name === 'salvar_proteina');
+  let r = bloco && bloco.input;
+  if (!r) { const txt = (resp.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n'), i = txt.indexOf('{'), j = txt.lastIndexOf('}'); if (i >= 0 && j > i) { try { r = JSON.parse(txt.slice(i, j + 1)); } catch (e) {} } }
+  const res = ((r && r.itens) || []).map((x) => ({i: Math.round(+x.i), g: Math.round((+x.g) * 10) / 10})).filter((x) => x.i >= 0 && x.i < itens.length && isFinite(x.g) && x.g >= 0 && x.g <= 300);
+  return {ok: true, res};
 });
