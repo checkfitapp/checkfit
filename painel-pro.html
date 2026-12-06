@@ -35,6 +35,11 @@ button{font:inherit;cursor:pointer}
 .fl{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .ch{min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font-weight:600}
 .ch[aria-pressed=true]{background:var(--b);border-color:var(--b);color:#fff}
+.iaq{margin-top:12px}.iaq>b{display:block;margin-bottom:6px;font-size:14px}.iasub{color:var(--mut);font-size:13.5px;margin:8px 0 0}.mut{color:var(--mut)}
+.iaf{display:block;margin-top:10px;font-size:14px;font-weight:600}.iaf input,.iaf textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;min-height:44px;border-radius:12px;border:1.5px solid var(--line);padding:8px 10px;font:inherit;font-weight:400;background:#fff}
+.iag{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 10px}.iack{display:flex;gap:8px;align-items:flex-start;margin:14px 0;font-size:14px}.iack input{margin-top:3px;width:18px;height:18px}
+.iabox{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px;background:var(--card)}.iabox ul{margin:6px 0 0;padding-left:18px}.iabox li{margin:3px 0}.iaop{margin-top:6px}
+.iaspin{width:42px;height:42px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--b);margin:26px auto 8px;animation:iasp 1s linear infinite}@keyframes iasp{to{transform:rotate(360deg)}}
 .lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
 .pc{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;text-align:left;color:inherit;display:flex;flex-direction:column;gap:10px;width:100%}
 .pc:hover{border-color:var(--b)}
@@ -119,7 +124,7 @@ const hoje = () => iso(new Date()), addD = (s, n) => { const d = new Date(s + 'T
 const difD = (a, b) => Math.round((new Date(a + 'T12:00') - new Date(b + 'T12:00')) / 864e5);
 const fmt = n => Math.round(n).toLocaleString('pt-BR'), f1 = n => (Math.round(n * 10) / 10).toLocaleString('pt-BR');
 const WD = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-const st = {pend:[], conv:'', confLink:false, form:{}, ped:null, inativo:false, conf:null, copiado:false, pro:null, cods:[], pacs:[], filtro:'todos', sel:null, demo:false, user:null, msg:'', carregando:false};
+const st = {envios:{}, ia:null, pend:[], conv:'', confLink:false, form:{}, ped:null, inativo:false, conf:null, copiado:false, pro:null, cods:[], pacs:[], filtro:'todos', sel:null, demo:false, user:null, msg:'', carregando:false};
 let AUTH = null, FS = null;
 
 /* ---------- pacientes fictícios para a demonstração ---------- */
@@ -206,7 +211,9 @@ function detalhe(P){
       return x ? `<tr><td>${esc(nm)}${tardeDia(x) ? `<span class="tlt" title="Preenchido depois">✎ ${x.pd ? 'em ' + new Date(x.pd).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) : 'depois'}</span>` : ''}</td><td>${x.ok}/${x.n}${x.nd != null && x.nd < x.ok ? ` <small class="ndia">(${x.nd} no dia)</small>` : ''}</td><td>${fmt(x.k)}</td><td>${f1(x.ag / 1000)} L</td><td>${x.p ? f1(x.p) : '–'}</td><td>${x.tm ? esc((x.t || []).join(', ') || 'Treino') + ' · ' + x.tm + ' min' : '–'}</td></tr>`
         : `<tr><td>${esc(nm)}</td><td colspan="5" style="text-align:left;color:var(--mut)">sem registro</td></tr>`; }).join('')}
     </tbody></table></div>
-    <div class="fl" style="margin-top:14px"><button class="bt p" data-a="rel" data-id="${esc(P.id)}">📄 Relatório (PDF ou imagem)</button>${st.conf === P.id ? '' : `<button class="bt" style="color:var(--bad)" data-a="rem" data-id="${esc(P.id)}">Remover da minha lista</button>`}</div></section>`;
+    ${envioInfo(P)}
+    <div class="fl" style="margin-top:14px">${proTreina() ? `<button class="bt p" data-a="iatreino" data-id="${esc(P.id)}">✨ Montar treino com IA</button>` : ''}${proNutre() ? `<button class="bt p" data-a="iaplano" data-id="${esc(P.id)}">✨ Montar plano com IA</button>` : ''}</div>
+    <div class="fl" style="margin-top:10px"><button class="bt p" data-a="rel" data-id="${esc(P.id)}">📄 Relatório (PDF ou imagem)</button>${st.conf === P.id ? '' : `<button class="bt" style="color:var(--bad)" data-a="rem" data-id="${esc(P.id)}">Remover da minha lista</button>`}</div></section>`;
 }
 const linkPro = () => location.origin + '/' + APP_PAG + '?pro=' + encodeURIComponent(st.pro.cod) + (st.conv ? '&c=' + st.conv : '');
 function tiraFundo(x, W, H){
@@ -245,7 +252,7 @@ function painel(){
     <div class="kpis"><div class="kpi"><b>${n}</b><span>${st.pro.tipo === 'nutri' ? 'pacientes' : 'alunos'} no app</span></div><div class="kpi"><b>${k.dia}</b><span>registraram hoje</span></div><div class="kpi ${k.sum ? 'al' : ''}"><b>${k.sum}</b><span>há 3 dias ou mais sem registrar</span></div><div class="kpi"><b>${Math.round(k.ad * 100)}%</b><span>refeições no plano (média, 7 dias)</span></div></div>
     ${compartilhar()}
     ${aguardando()}
-    ${sel ? (st.rel && st.rel.id === sel.id ? relTela(sel) : detalhe(sel)) : ''}
+    ${sel ? (st.ia && st.ia.id === sel.id ? iaTela(sel) : st.rel && st.rel.id === sel.id ? relTela(sel) : detalhe(sel)) : ''}
     <div class="fl" style="margin-top:14px">${ch('todos', 'Todos')}${ch('atencao', 'Precisam de atenção')}${ch('emdia', 'Em dia')}</div>
     ${n ? `<div class="lista">${F.map(x => cartao(x.p)).join('') || '<div class="vz">Ninguém nesse filtro.</div>'}</div>` : `<div class="vz">Ainda não tem ninguém ligado. Use o link ou o QR acima para convidar seus ${st.pro.tipo === 'nutri' ? 'pacientes' : 'alunos'}.</div>`}
     ${dmCard()}
@@ -440,6 +447,118 @@ function dmAplica(V, silencio){
   render(); if(!silencio) window.scrollTo(0, 0);
 }
 
+/* ---------- Montar com IA: rascunho de treino (personal) ou de plano alimentar (nutricionista) para revisar e enviar ao paciente ---------- */
+const IA_Q = {
+  obj:['Objetivo', [['massa', 'Ganhar massa'], ['emagrecer', 'Emagrecer'], ['forca', 'Força'], ['cond', 'Condicionamento'], ['saude', 'Saúde']]],
+  exp:['Experiência', [['zero', 'Começando agora'], ['menos1', 'Menos de 1 ano'], ['mais1', 'Mais de 1 ano']]],
+  dias:['Dias por semana', [['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6']]],
+  tempo:['Tempo por treino', [['30', '30 min'], ['45', '45 min'], ['60', '1 hora'], ['90', '1h30']]],
+  local:['Local', [['academia', 'Academia completa'], ['predio', 'Academia de prédio'], ['casa', 'Casa com halteres'], ['corpo', 'Sem equipamento']]],
+  prio:['Prioridade', [['equilibrado', 'Equilibrado'], ['pernas', 'Pernas e glúteos'], ['superior', 'Peito e braços'], ['costas', 'Costas']]],
+  pobj:['Objetivo', [['Emagrecimento', 'Emagrecimento'], ['Ganho de massa', 'Ganho de massa'], ['Manutenção', 'Manutenção'], ['Saúde e controle de doença', 'Saúde / controle']]],
+  ativ:['Atividade física', [['sedentário', 'Sedentário'], ['leve (1 a 2x por semana)', 'Leve'], ['moderada (3 a 4x por semana)', 'Moderada'], ['intensa (5x ou mais)', 'Intensa']]],
+  nref:['Refeições por dia', [['3', '3'], ['4', '4'], ['5', '5'], ['6', '6'], ['7', '7']]],
+  nop:['Opções por refeição', [['1', '1'], ['2', '2'], ['3', '3']]],
+  sexo:['Sexo', [['F', 'Feminino'], ['M', 'Masculino']]]
+};
+const IA_LIM = [['ombro', 'Ombro'], ['joelho', 'Joelho'], ['coluna', 'Coluna / lombar'], ['punho', 'Punho / cotovelo'], ['quadril', 'Quadril']];
+const proTreina = () => st.pro && st.pro.tipo !== 'nutri', proNutre = () => st.pro && st.pro.tipo !== 'personal';
+async function fnPro(nome, data){
+  const u = firebase.auth().currentUser; if(!u) throw new Error('Entre no painel de novo.');
+  const tk = await u.getIdToken(), r = await fetch('https://us-central1-dieta-alexandre.cloudfunctions.net/' + nome, {method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer ' + tk}, body:JSON.stringify({data})});
+  let j = {}; try{ j = await r.json(); }catch(e){} if(!r.ok || j.error) throw new Error((j.error && j.error.message) || 'O servidor não respondeu.'); return j.result || {};
+}
+function iaChips(k){ const [q, ops] = IA_Q[k], v = st.ia.r[k]; return `<div class="iaq"><b>${q}</b><div class="fl" role="group" aria-label="${esc(q)}">${ops.map(([val, t]) => `<button type="button" class="ch" aria-pressed="${v === val}" data-a="iaset" data-k="${k}" data-v="${esc(val)}">${t}</button>`).join('')}</div></div>`; }
+const iaIn = (id, lab, v, ph, tipo) => `<label class="iaf" for="${id}"><span>${lab}</span><input id="${id}" ${tipo === 'n' ? 'inputmode="numeric"' : ''} value="${esc(v == null ? '' : v)}" placeholder="${esc(ph || '')}"></label>`;
+function iaAbre(P, tipo){
+  const pesoAt = P.peso && P.peso.atual ? Math.round(P.peso.atual) : '';
+  st.ia = {id:P.id, tipo, fase:'form', msg:'', r:tipo === 'treino' ? {obj:'', exp:'', dias:'', tempo:'', local:'', prio:'equilibrado', lim:[], peso:pesoAt} : {pobj:'', kcal:(P.meta && P.meta.kcal) || '', agua:(P.meta && P.meta.agua) || '', nref:String((P.meta && P.meta.refeicoes) || 5), nop:'2', peso:pesoAt, regiao:'Pará'}};
+  render(); setTimeout(() => { const d = $('#det'); if(d) d.scrollIntoView({behavior:'smooth', block:'start'}); }, 30);
+}
+function iaLe(){
+  const R = st.ia && st.ia.r; if(!R) return; const g = id => { const e = $('#' + id); return e ? e.value.trim() : null; };
+  ['ia-idade', 'ia-peso', 'ia-alt', 'ia-kcal', 'ia-prot', 'ia-agua', 'ia-hor', 'ia-restr', 'ia-naogosta', 'ia-pref', 'ia-reg', 'ia-obs', 'ia-evitar', 'ia-limtxt'].forEach(id => { const v = g(id); if(v != null) R[{'ia-idade':'idade', 'ia-peso':'peso', 'ia-alt':'altura', 'ia-kcal':'kcal', 'ia-prot':'prot', 'ia-agua':'agua', 'ia-hor':'horarios', 'ia-restr':'restr', 'ia-naogosta':'naoGosta', 'ia-pref':'pref', 'ia-reg':'regiao', 'ia-obs':'obs', 'ia-evitar':'evitar', 'ia-limtxt':'limTxt'}[id]] = v; });
+  const ok = $('#ia-ok'); if(ok) st.ia.ok = ok.checked;
+}
+function iaForm(P){
+  const I = st.ia, R = I.r, T = I.tipo === 'treino', nome = esc(P.nome.split(' ')[0]);
+  const pronto = T ? R.obj && R.exp && R.dias && R.tempo && R.local : R.pobj && +R.kcal >= 800;
+  return T ? `<p class="iasub">Responda pelo ${nome}. A IA monta um rascunho de treino; você confere e envia para o app dele.</p>
+    ${['obj', 'exp', 'dias', 'tempo', 'local', 'prio'].map(iaChips).join('')}
+    <div class="iaq"><b>Limitações</b><div class="fl">${IA_LIM.map(([v, t]) => `<button type="button" class="ch" aria-pressed="${R.lim.includes(v)}" data-a="ialim" data-v="${v}">${t}</button>`).join('')}</div>${iaIn('ia-limtxt', 'Detalhe (opcional)', R.limTxt, 'Ex.: condromalácia no joelho direito')}</div>
+    ${iaChips('sexo')}<div class="iag">${iaIn('ia-idade', 'Idade', R.idade, '', 'n')}${iaIn('ia-peso', 'Peso (kg)', R.peso, '', 'n')}</div>
+    ${iaIn('ia-evitar', 'Exercícios para evitar', R.evitar, 'Opcional')}${iaIn('ia-obs', 'Observações', R.obs, 'Ex.: quer focar em glúteos; treina às 6h')}
+    <label class="iack"><input type="checkbox" id="ia-ok" ${I.ok ? 'checked' : ''}> <span>Avaliei as condições de saúde do aluno (anamnese, PAR-Q ou liberação médica).</span></label>
+    <button class="bt p" data-a="iagera" ${pronto ? '' : 'disabled'}>✨ Montar rascunho do treino</button>`
+  : `<p class="iasub">Preencha com os dados da consulta de ${nome}. A IA monta um rascunho no formato do app; você confere e envia. A meta de calorias é sua: a IA só distribui.</p>
+    ${iaChips('pobj')}<div class="iag">${iaIn('ia-kcal', 'Meta de kcal por dia *', R.kcal, 'Ex.: 1800', 'n')}${iaIn('ia-prot', 'Proteína (g por dia)', R.prot, 'Opcional', 'n')}</div>
+    ${iaChips('sexo')}<div class="iag">${iaIn('ia-idade', 'Idade', R.idade, '', 'n')}${iaIn('ia-peso', 'Peso (kg)', R.peso, '', 'n')}${iaIn('ia-alt', 'Altura (cm)', R.altura, '', 'n')}</div>
+    ${iaChips('ativ')}${iaChips('nref')}${iaChips('nop')}
+    <div class="iag">${iaIn('ia-hor', 'Horários e rotina', R.horarios, 'Ex.: acorda 6h, almoça 12h30, treina 18h')}${iaIn('ia-agua', 'Água (ml por dia)', R.agua, 'Opcional', 'n')}</div>
+    ${iaIn('ia-restr', 'Alergias, intolerâncias e restrições', R.restr, 'Ex.: intolerância à lactose; sem glúten')}
+    ${iaIn('ia-naogosta', 'Não gosta de', R.naoGosta, 'Ex.: peixe, beterraba')}${iaIn('ia-pref', 'Preferências', R.pref, 'Ex.: gosta de tapioca; leva marmita')}${iaIn('ia-reg', 'Região', R.regiao, 'Ex.: Pará')}
+    <label class="iaf" for="ia-obs"><span>Anotações da consulta (opcional)</span><textarea id="ia-obs" rows="4" maxlength="2000" placeholder="Cole aqui as suas anotações: histórico, exames, orientações…">${esc(R.obs || '')}</textarea></label>
+    <button class="bt p" data-a="iagera" ${pronto ? '' : 'disabled'}>✨ Montar rascunho do plano</button>`;
+}
+function iaRes(){
+  const I = st.ia, T = I.tipo === 'treino', o = I.res, DS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  const duv = (I.duv || []).length ? `<div class="alr"><b>Para você conferir</b><ul style="margin:6px 0 0;padding-left:18px">${I.duv.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : '';
+  if(T) return duv + `${o.agenda ? `<p class="iasub">Dias: ${Object.entries(o.agenda).sort().map(([d, id]) => DS[+d] + ' ' + id).join(' · ')}</p>` : ''}
+    ${o.fichas.map(f => `<div class="iabox"><b>${esc(f.id)} · ${esc(f.nome)}</b>${f.prep ? `<div class="iasub">Antes: ${esc(f.prep)}</div>` : ''}<ul>${f.ex.map(e => `<li>${esc(e.n)} <span class="mut">${e.s ? e.s.map(b => b[0] + '×' + b[1]).join(' + ') : ''}${e.desc ? ' · descanso ' + e.desc + 's' : ''}</span>${e.obs ? `<br><small class="mut">${esc(e.obs)}</small>` : ''}</li>`).join('')}</ul></div>`).join('')}
+    ${o.notas ? `<p class="iasub">${esc(o.notas)}</p>` : ''}`;
+  const tot = m => (m.options[0] ? m.options[0].items.reduce((a, it) => a + (+it.ch[0][2] || 0), 0) : 0), dia = o.meals.reduce((a, m) => a + tot(m), 0);
+  return duv + `<p class="iasub">Total do dia (opção 1 de cada refeição): <b>≈ ${fmt(dia)} kcal</b>${o.agua ? ` · água ${f1(o.agua / 1000)} L` : ''}</p>
+    ${o.meals.map(m => `<div class="iabox"><b>${esc(m.time || '')} · ${esc(m.name)}</b>${m.options.map(op => `<div class="iaop">${m.options.length > 1 ? `<span class="mut">${esc(op.label)} · ≈ ${fmt(op.items.reduce((a, it) => a + (+it.ch[0][2] || 0), 0))} kcal</span>` : ''}<ul>${op.items.map(it => `<li>${it.ch.map(c => esc(c[0]) + ' <span class="mut">' + esc(c[1]) + '</span>').join(' <i class="mut">ou</i> ')}</li>`).join('')}</ul></div>`).join('')}${m.tip ? `<div class="iasub">${esc(m.tip)}</div>` : ''}</div>`).join('')}`;
+}
+function iaTela(P){
+  const I = st.ia, T = I.tipo === 'treino', tit = T ? 'Treino com IA' : 'Plano alimentar com IA', nome = esc(P.nome);
+  const msg = I.msg ? `<div class="msg">${esc(I.msg)}</div>` : '';
+  const corpo = I.fase === 'gerando' ? `<div class="iaspin" aria-hidden="true"></div><p class="iasub" style="text-align:center">Montando o rascunho… leva de 30 segundos a 2 minutos.</p>`
+    : I.fase === 'ver' ? `<p class="iasub">Rascunho pronto. Confira tudo antes de enviar: você é a pessoa responsável pelo ${T ? 'treino' : 'plano'}.</p>${iaRes()}${msg}
+      <div class="fl" style="margin-top:12px"><button class="bt p" data-a="iaenvia">📩 Enviar para ${nome}</button><button class="bt" data-a="iarefaz">Ajustar as respostas e gerar de novo</button></div>
+      <p class="iasub">${esc(P.nome.split(' ')[0])} recebe um aviso no app, confere e decide se usa. ${T ? 'A ficha atual dele é substituída quando ele aceitar.' : 'O plano atual é substituído quando a pessoa aceitar.'}</p>`
+    : iaForm(P) + msg;
+  return `<section class="det" id="det"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="flex:1">${tit} · ${nome}</h2><button class="bt" data-a="iafecha">Voltar</button></div>${corpo}${I.restantes != null ? `<p class="iasub">Você ainda pode montar ${I.restantes} ${T ? 'treino(s)' : 'plano(s)'} com IA este mês.</p>` : ''}</section>`;
+}
+async function iaGera(){
+  const I = st.ia; iaLe(); I.msg = '';
+  if(I.tipo === 'treino' && !I.ok){ I.msg = 'Confirme que avaliou as condições de saúde do aluno.'; render(); return; }
+  I.fase = 'gerando'; render();
+  try{
+    let d;
+    if(st.demo){ await new Promise(r => setTimeout(r, 1600)); d = I.tipo === 'treino' ? {ok:true, treino:DEMO_TREINO, duvidas:['Confirme a carga inicial no leg press na primeira semana.']} : {ok:true, plano:{...DEMO_PLANO, nutri:st.pro.nome}, duvidas:['Confirme se o paciente tolera lactose no café da manhã.']}; }
+    else{ const R = I.r; d = I.tipo === 'treino'
+      ? await fnPro('gerarTreino', {cod:st.pro.cod, r:{obj:R.obj, exp:R.exp, dias:+R.dias, tempo:+R.tempo, local:R.local, prio:R.prio, lim:R.lim, limTxt:R.limTxt, evitar:R.evitar, obs:R.obs}, perfil:{sexo:R.sexo || '', idade:+R.idade || 0, peso:+R.peso || 0}})
+      : await fnPro('gerarPlano', {cod:st.pro.cod, r:{obj:R.pobj, kcal:+R.kcal, prot:+R.prot || 0, sexo:R.sexo || '', idade:+R.idade || 0, peso:+R.peso || 0, altura:+R.altura || 0, ativ:R.ativ || '', nref:+R.nref || 5, nop:+R.nop || 2, horarios:R.horarios, agua:+R.agua || 0, restr:R.restr, naoGosta:R.naoGosta, pref:R.pref, regiao:R.regiao, obs:R.obs}}); }
+    if(st.ia !== I) return;
+    I.restantes = d.restantes; I.res = d.treino || d.plano; I.duv = d.duvidas || []; I.fase = I.res ? 'ver' : 'form'; if(!I.res) I.msg = 'Não consegui montar agora. Tente de novo.';
+  }catch(e){ if(st.ia !== I) return; I.fase = 'form'; I.msg = (e && e.message) || 'Não consegui montar agora.'; }
+  render();
+}
+async function iaEnvia(P){
+  const I = st.ia; I.msg = '';
+  if(st.demo){ st.envios[P.id] = {tipo:I.tipo, status:'novo', em:{toDate:() => new Date()}}; st.ia = null; render(); return; }
+  try{
+    await FS.collection('pros').doc(st.pro.cod).collection('envios').doc(P.id).set({tipo:I.tipo, json:JSON.stringify(I.res), status:'novo', em:firebase.firestore.FieldValue.serverTimestamp(), por:(st.user && st.user.email) || '', nome:P.nome || ''});
+    st.ia = null; render();
+  }catch(e){ I.msg = 'Não consegui enviar agora. Verifique a internet e tente de novo.'; render(); }
+}
+function envioInfo(P){
+  const E = (st.envios || {})[P.id]; if(!E) return '';
+  const quando = d => d && d.toDate ? d.toDate().toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) : '', o = E.tipo === 'treino' ? 'Treino' : 'Plano alimentar';
+  const s = E.status === 'aceito' ? `<b style="color:var(--ok)">aceito${E.respEm ? ' em ' + quando(E.respEm) : ''}</b>` : E.status === 'recusado' ? `<b style="color:var(--bad)">${esc(P.nome.split(' ')[0])} preferiu não usar</b>` : `aguardando ${esc(P.nome.split(' ')[0])} conferir`;
+  return `<div class="iasub" style="margin-top:10px">📩 ${o} enviado ${quando(E.em) ? 'em ' + quando(E.em) : ''} · ${s}</div>`;
+}
+const DEMO_TREINO = {prof:'', objetivo:'Ganhar massa', desc:{multi:90, mono:60}, agenda:{1:'A', 3:'B', 5:'C'}, notas:'Quando fizer todas as repetições com folga, aumente um pouco a carga.', fichas:[
+  {id:'A', nome:'Peito, ombros e tríceps', prep:'5 min de bicicleta leve', ex:[{n:'Supino reto com barra', t:'multi', s:[[3, '8–12']]}, {n:'Supino inclinado com halteres', t:'multi', s:[[3, '10–12']]}, {n:'Elevação lateral', t:'mono', s:[[3, '12–15']]}, {n:'Tríceps na polia (corda)', t:'mono', s:[[3, '10–12']]}]},
+  {id:'B', nome:'Costas e bíceps', prep:'5 min de remo leve', ex:[{n:'Puxada frontal', t:'multi', s:[[3, '8–12']]}, {n:'Remada baixa', t:'multi', s:[[3, '10–12']]}, {n:'Rosca direta', t:'mono', s:[[3, '10–12']]}]},
+  {id:'C', nome:'Pernas e glúteos', prep:'5 min de bicicleta', ex:[{n:'Leg press 45°', t:'multi', s:[[4, '10–12']]}, {n:'Cadeira extensora', t:'mono', s:[[3, '12–15']], obs:'Amplitude controlada'}, {n:'Mesa flexora', t:'mono', s:[[3, '12']]}, {n:'Elevação pélvica', t:'multi', s:[[3, '10–12']]}]}]};
+const DEMO_PLANO = {agua:2800, meals:[
+  {id:'cafe', time:'07:00', name:'Café da manhã', tip:'', options:[{label:'Opção 1', items:[{k:'a', ch:[['Tapioca', '2 colheres de sopa de goma (40 g)', 140]]}, {k:'b', ch:[['Ovo mexido', '2 unidades', 150], ['Queijo minas frescal', '2 fatias (40 g)', 100]]}, {k:'c', ch:[['Café com leite desnatado', '200 ml', 70]]}]}, {label:'Opção 2', items:[{k:'a', ch:[['Pão francês', '1 unidade', 140]]}, {k:'b', ch:[['Ovo cozido', '2 unidades', 150]]}, {k:'c', ch:[['Mamão papaia', '1/2 unidade', 60]]}]}]},
+  {id:'almoco', time:'12:30', name:'Almoço', tip:'Comece pela salada.', options:[{label:'Opção 1', items:[{k:'a', ch:[['Arroz branco', '4 colheres de sopa (100 g)', 130], ['Macarrão', '1 pegador (100 g)', 150]]}, {k:'b', ch:[['Feijão', '1 concha média (90 g)', 70]]}, {k:'c', ch:[['Peito de frango grelhado', '1 filé médio (120 g)', 190], ['Pescada grelhada', '1 filé médio (150 g)', 160]]}, {k:'d', ch:[['Salada de folhas e tomate', 'à vontade', 20]]}]}]},
+  {id:'lanche', time:'16:00', name:'Lanche', tip:'', options:[{label:'Opção 1', items:[{k:'a', ch:[['Iogurte natural', '1 pote (170 g)', 100]]}, {k:'b', ch:[['Banana', '1 unidade', 90]]}]}]},
+  {id:'jantar', time:'19:30', name:'Jantar', tip:'', options:[{label:'Opção 1', items:[{k:'a', ch:[['Batata-doce', '1 unidade média (150 g)', 130]]}, {k:'b', ch:[['Carne moída magra', '4 colheres de sopa (100 g)', 210]]}, {k:'c', ch:[['Legumes no vapor', '1 xícara', 50]]}]}]}]};
+
 function render(){
   const app = $('#app');
   if(st.demo || (st.user && st.pro)) app.innerHTML = painel();
@@ -460,6 +579,7 @@ async function carregar(user){
     st.pro = {...(PRO_DEMO[cod] || {}), ...(s.exists ? s.data() : {}), cod}; if(st.pro.ativo === false){ st.pro = null; st.inativo = true; st.carregando = false; render(); return; } tema(st.pro);
     logoClara(st.pro.marca || st.pro.logo).then(u => { if(u){ st.logoClara = u; render(); } });
     try{ const cv = await FS.collection('proConvites').doc(cod).get(); st.conv = cv.exists ? cv.data().t : ''; if(!st.conv){ st.conv = novoToken(); await FS.collection('proConvites').doc(cod).set({t:st.conv}); } }catch(e){ st.conv = ''; }
+    FS.collection('pros').doc(cod).collection('envios').onSnapshot(q => { const m = {}; q.docs.forEach(d => { const x = d.data(); m[d.id] = {tipo:x.tipo, status:x.status, em:x.em, respEm:x.respEm}; }); st.envios = m; render(); }, () => {});
     FS.collection('pros').doc(cod).collection('pacientes').onSnapshot(q => { const all = q.docs.map(d => ({id:d.id, ...d.data()})).filter(p => !p.removido); st.pacs = all.filter(p => p.status === 'aceito'); st.pend = all.filter(p => (p.status || 'pendente') === 'pendente'); st.carregando = false; render(); }, () => { st.msg = 'Sem permissão para ver os pacientes.'; st.carregando = false; render(); });
   }catch(e){ st.carregando = false; st.msg = 'Não consegui carregar agora.'; render(); }
 }
@@ -467,7 +587,16 @@ document.addEventListener('toggle', e => { if(e.target.classList && e.target.cla
 document.addEventListener('change', e => { if(e.target.id === 'dm-f' && e.target.files[0]){ dmLer(); logoReduz(e.target.files[0]).then(u => { st.dm.logo = u; st.dmMsg = ''; st.dmAberto = true; render(); }).catch(() => { st.dmMsg = 'Não consegui ler essa imagem.'; st.dmAberto = true; render(); }); return; } if((e.target.id === 'rel-ini' || e.target.id === 'rel-fim') && st.rel && e.target.value){ st.rel[e.target.id === 'rel-ini' ? 'ini' : 'fim'] = e.target.value; render(); return; } if(e.target.id === 'fl' && e.target.files[0]){ lerForm(); logoReduz(e.target.files[0]).then(u => { st.form.logo = u; render(); }).catch(() => { st.msg = 'Não consegui ler essa imagem.'; render(); }); } });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if(!b) return; const a = b.dataset.a;
-  if(a === 'ver'){ st.sel = b.dataset.id; st.rel = null; render(); setTimeout(() => { const d = $('#det'); if(d) d.scrollIntoView({behavior:'smooth', block:'start'}); }, 30); }
+  if(/^ia/.test(a)){ const P = st.pacs.find(p => p.id === (b.dataset.id || (st.ia && st.ia.id))); if(!P) return;
+    if(a === 'iatreino' || a === 'iaplano'){ st.rel = null; iaAbre(P, a === 'iatreino' ? 'treino' : 'plano'); }
+    else if(a === 'iafecha'){ st.ia = null; render(); }
+    else if(a === 'iaset'){ iaLe(); st.ia.r[b.dataset.k] = b.dataset.v; render(); }
+    else if(a === 'ialim'){ iaLe(); const L = st.ia.r.lim, i = L.indexOf(b.dataset.v); if(i >= 0) L.splice(i, 1); else L.push(b.dataset.v); render(); }
+    else if(a === 'iagera'){ iaGera(); }
+    else if(a === 'iarefaz'){ st.ia.fase = 'form'; st.ia.msg = ''; render(); }
+    else if(a === 'iaenvia'){ iaEnvia(P); }
+    return; }
+  if(a === 'ver'){ st.sel = b.dataset.id; st.rel = null; st.ia = null; render(); setTimeout(() => { const d = $('#det'); if(d) d.scrollIntoView({behavior:'smooth', block:'start'}); }, 30); }
   else if(a === 'fechar'){ st.sel = null; st.rel = null; render(); }
   else if(a === 'rel'){ st.rel = {id:b.dataset.id, per:(st.rel && st.rel.per) || '30'}; st.relMsg = ''; render(); setTimeout(() => { const d = $('#det'); if(d) d.scrollIntoView({behavior:'smooth', block:'start'}); }, 30); }
   else if(a === 'relfechar'){ st.rel = null; render(); }
