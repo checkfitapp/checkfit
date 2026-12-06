@@ -7,7 +7,8 @@
    - estimarRefeicao: estima calorias de comida fora do plano
    - lerBio: lê o relatório da balança de bioimpedância (print ou foto) e devolve os campos do app
    - estimarProteina: estima os gramas de proteína dos alimentos do plano e dos extras sem tabela
-   - gerarTreino: monta uma sugestão de treino semanal a partir do questionário do assistente */
+   - gerarTreino: monta uma sugestão de treino semanal a partir do questionário do assistente (ou o rascunho do personal, com cod)
+   - gerarPlano: rascunho de plano alimentar para a nutricionista revisar e enviar ao paciente (só profissional) */
 const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {onTaskDispatched} = require('firebase-functions/v2/tasks');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
@@ -652,6 +653,15 @@ exports.estimarProteina = onCall({secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 
 /* ---------- Assistente de treino: monta uma ficha semanal a partir do questionário (sugestão, no formato da ficha do app) ---------- */
 const GERA_MODELO = 'claude-sonnet-5-5';
 const GERA_LIMITE_MES = 5;
+const PRO_IA_LIMITE_MES = 80;
+/* confere se quem chama é o profissional dono do código e se ele está ativo */
+async function proConfere(req, cod) {
+  const email = req.auth && req.auth.token && req.auth.token.email, k = String(cod || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
+  if (!email || !k) throw new HttpsError('permission-denied', 'Entre no painel com a conta do profissional.');
+  const [a, p] = await Promise.all([db.doc('proAcesso/' + email).get(), db.doc('pros/' + k).get()]);
+  if (!a.exists || !(a.data().cods || []).includes(k) || !p.exists || p.data().ativo === false) throw new HttpsError('permission-denied', 'Este painel não tem acesso a esse código.');
+  return {cod: k, ...p.data()};
+}
 const GERA_INSTRUCOES = `Você é o assistente de treino do app CheckFit e monta uma SUGESTÃO de treino semanal de musculação para quem treina sem personal, a partir de um questionário.
 Siga as diretrizes do ACSM e boas práticas de academia no Brasil:
 - Divisão conforme os dias: 2 dias = corpo inteiro A/B; 3 dias = corpo inteiro A/B/C (iniciante) ou ABC (intermediário/avançado); 4 dias = AB superior/inferior duas vezes ou ABCD; 5 ou 6 dias = ABC repetido ou ABCDE. Cada letra é um item de "treinos", com nome dos grupos (ex.: "Peito, ombros e tríceps").
@@ -674,6 +684,7 @@ exports.gerarTreino = onCall({secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 300,
   const uid = req.auth && req.auth.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Entre no app primeiro.');
   const d = req.data || {}, r = d.r || {}, p = d.perfil || {};
+  const pro = d.cod ? await proConfere(req, d.cod) : null;
   const c = (v, n) => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim().slice(0, n);
   const OBJ = {massa: 'ganhar massa muscular', emagrecer: 'emagrecer', forca: 'ganhar força', cond: 'melhorar o condicionamento', saude: 'saúde e bem-estar'};
   const EXP = {zero: 'iniciante (começando agora)', menos1: 'iniciante (menos de 1 ano)', mais1: 'intermediário/avançado (mais de 1 ano)'};
@@ -688,36 +699,100 @@ exports.gerarTreino = onCall({secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 300,
     `Sexo: ${p.sexo === 'F' ? 'feminino' : p.sexo === 'M' ? 'masculino' : 'não informado'}`, `Idade: ${+p.idade > 0 ? Math.round(+p.idade) : 'não informada'}`, `Peso: ${+p.peso > 0 ? Math.round(+p.peso) + ' kg' : 'não informado'}`,
     c(r.obs, 200) ? `Observação: ${c(r.obs, 200)}` : ''
   ].filter(Boolean).join('\n');
-  const mes = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 7), usoRef = db.doc(`iaUso/${uid}`);
+  const mes = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 7), usoRef = db.doc(`iaUso/${uid}`), kM = pro ? 'proGenMes' : 'genMes', kN = pro ? 'proGenN' : 'genN', LIM = pro ? PRO_IA_LIMITE_MES : GERA_LIMITE_MES;
   const uso = await db.runTransaction(async (t) => {
     const s = await t.get(usoRef), u = s.exists ? s.data() : {};
-    const n = u.genMes === mes ? (u.genN || 0) : 0;
-    if (n >= GERA_LIMITE_MES) return -1;
-    t.set(usoRef, {genMes: mes, genN: n + 1, genTotal: (u.genTotal || 0) + 1}, {merge: true});
+    const n = u[kM] === mes ? (u[kN] || 0) : 0;
+    if (n >= LIM) return -1;
+    t.set(usoRef, {[kM]: mes, [kN]: n + 1, genTotal: (u.genTotal || 0) + 1}, {merge: true});
     return n + 1;
   });
-  if (uso < 0) throw new HttpsError('resource-exhausted', `Você já criou ${GERA_LIMITE_MES} treinos este mês. No mês que vem libera de novo.`);
+  if (uso < 0) throw new HttpsError('resource-exhausted', `Limite de ${LIM} treinos criados com IA este mês atingido. No mês que vem libera de novo.`);
   let resp;
   try {
     const rr = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {'x-api-key': String(ANTHROPIC_API_KEY.value() || '').trim(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
-      body: JSON.stringify({model: GERA_MODELO, max_tokens: 8000, system: GERA_INSTRUCOES,
+      body: JSON.stringify({model: GERA_MODELO, max_tokens: 8000, system: GERA_INSTRUCOES + (pro ? '\n\nESTE TREINO É UM RASCUNHO PARA UM PROFISSIONAL DE EDUCAÇÃO FÍSICA REVISAR E ENVIAR AO ALUNO. Em "notas", escreva só a orientação de progressão, sem a frase de "treino sugerido". Em "duvidas", escreva até 3 pontos para o profissional conferir (ex.: carga inicial, adaptação para a limitação).' : ''),
         tools: [{name: 'salvar_ficha', description: 'Salva o treino semanal sugerido.', input_schema: FICHA_SCHEMA}],
         tool_choice: {type: 'auto'}, messages: [{role: 'user', content: 'Monte o treino para esta pessoa:\n' + texto}]})
     });
     resp = await rr.json().catch(() => ({}));
     if (!rr.ok) { console.error('GERA erro', rr.status, JSON.stringify(resp).slice(0, 400)); throw new Error('api ' + rr.status); }
   } catch (e) {
-    await usoRef.set({genN: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {});
+    await usoRef.set({[kN]: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {});
     throw new HttpsError('unavailable', 'Não consegui montar o treino agora. Tente de novo em alguns minutos.');
   }
   const bloco = (resp.content || []).find((x) => x.type === 'tool_use' && x.name === 'salvar_ficha');
   let out = bloco && bloco.input;
   if (!out) { const txt = (resp.content || []).filter((x) => x.type === 'text').map((x) => x.text).join('\n'), i = txt.indexOf('{'), j = txt.lastIndexOf('}'); if (i >= 0 && j > i) { try { out = JSON.parse(txt.slice(i, j + 1)); } catch (e) {} } }
-  if (!out) { await usoRef.set({genN: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {}); throw new HttpsError('internal', 'Não consegui montar o treino. Tente de novo.'); }
+  if (!out) { await usoRef.set({[kN]: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {}); throw new HttpsError('internal', 'Não consegui montar o treino. Tente de novo.'); }
   const treino = iaParaFicha(out);
-  treino.prof = 'CheckFit (IA)'; treino.fonte = 'ia-gerado'; treino.gerado = {em: Date.now(), obj: c(r.obj, 12), dias, tempo, local: c(r.local, 12)};
-  if (!treino.fichas.length) { await usoRef.set({genN: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {}); throw new HttpsError('internal', 'O treino veio vazio. Tente de novo.'); }
-  return {ok: true, treino, duvidas: (out.duvidas || []).map((x) => c(x, 160)).filter(Boolean).slice(0, 3), restantes: GERA_LIMITE_MES - uso};
+  treino.prof = pro ? String(pro.nome || '').slice(0, 60) : 'CheckFit (IA)'; treino.fonte = pro ? 'pro-ia' : 'ia-gerado'; treino.gerado = {em: Date.now(), obj: c(r.obj, 12), dias, tempo, local: c(r.local, 12)};
+  if (!treino.fichas.length) { await usoRef.set({[kN]: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {}); throw new HttpsError('internal', 'O treino veio vazio. Tente de novo.'); }
+  return {ok: true, treino, duvidas: (out.duvidas || []).map((x) => c(x, 160)).filter(Boolean).slice(0, 3), restantes: LIM - uso};
+});
+
+
+/* ---------- Rascunho de plano alimentar para a nutricionista revisar e enviar (só no painel do profissional) ---------- */
+const PLANO_IA_INSTRUCOES = `Você ajuda nutricionistas a montar o RASCUNHO de um plano alimentar no formato do app CheckFit. A nutricionista vai revisar, ajustar e é a responsável pela prescrição.
+Regras:
+- Siga a meta de calorias informada pela nutricionista (tolerância de 5% na soma de cada opção do dia) e, se houver, a meta de proteína. Distribua as calorias entre as refeições de forma equilibrada para o número de refeições pedido.
+- Use alimentos comuns no Brasil e, quando informado, da região (no Pará: açaí sem açúcar, farinha de mandioca com moderação, peixes como pescada, tambaqui e filhote, tapioca, frutas regionais). Respeite o orçamento e a rotina descritos.
+- ALERGIAS, INTOLERÂNCIAS E RESTRIÇÕES SÃO OBRIGATÓRIAS: nunca use o alimento proibido nem derivados. Respeite também o que a pessoa não gosta.
+- Quantidades em medidas caseiras e em gramas quando fizer sentido (ex.: "4 colheres de sopa (100 g)", "1 filé médio (120 g)", "1 concha média (90 g)"). Líquidos em ml.
+- Cada refeição tem o número de opções pedido (rótulos "Opção 1", "Opção 2"…), com calorias parecidas entre si. Dentro de cada opção, cada item é um grupo de alimentos; dê 1 ou 2 substituições equivalentes como escolhas extras do mesmo item quando fizer sentido (ex.: arroz ou macarrão ou batata).
+- kcal de cada escolha: estimativa pela Tabela TACO para a quantidade indicada.
+- horario: use os horários informados; se não houver, sugira horários coerentes com a rotina.
+- agua_ml: use o valor informado; se não houver, 35 ml por kg de peso (arredonde para 100 ml).
+- dica: orientações curtas e práticas por refeição quando útil.
+- nutri: o nome do profissional informado.
+- duvidas: até 5 pontos para a NUTRICIONISTA conferir (ex.: "Confirmar se o paciente tolera lactose", "Opção 2 do almoço ficou com menos proteína").
+- e_plano: true. Responda SEMPRE chamando a ferramenta salvar_plano uma única vez.`;
+exports.gerarPlano = onCall({secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 540, memory: '512MiB'}, async (req) => {
+  const uid = req.auth && req.auth.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Entre no painel primeiro.');
+  const d = req.data || {}, r = d.r || {}, pro = await proConfere(req, d.cod);
+  const c = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n), num = (v, lo, hi) => { const x = +v; return isFinite(x) && x >= lo && x <= hi ? Math.round(x) : 0; };
+  const kcal = num(r.kcal, 800, 6000);
+  if (!kcal) throw new HttpsError('invalid-argument', 'Informe a meta de calorias do plano.');
+  const texto = [
+    `Profissional: ${c(pro.nome, 60)}${pro.titulo ? ' · ' + c(pro.titulo, 60) : ''}`,
+    `Objetivo: ${c(r.obj, 60) || 'não informado'}`, `Meta de calorias: ${kcal} kcal por dia`, num(r.prot, 20, 400) ? `Meta de proteína: ${num(r.prot, 20, 400)} g por dia` : '',
+    `Sexo: ${r.sexo === 'F' ? 'feminino' : r.sexo === 'M' ? 'masculino' : 'não informado'}`, num(r.idade, 10, 110) ? `Idade: ${num(r.idade, 10, 110)}` : '', num(r.peso, 25, 350) ? `Peso: ${num(r.peso, 25, 350)} kg` : '', num(r.altura, 100, 230) ? `Altura: ${num(r.altura, 100, 230)} cm` : '',
+    `Atividade física: ${c(r.ativ, 80) || 'não informada'}`, `Número de refeições: ${num(r.nref, 3, 8) || 5}`, `Opções por refeição: ${num(r.nop, 1, 3) || 2}`,
+    c(r.horarios, 200) ? `Horários e rotina: ${c(r.horarios, 200)}` : '', num(r.agua, 500, 8000) ? `Água: ${num(r.agua, 500, 8000)} ml por dia` : '',
+    `Alergias, intolerâncias e restrições: ${c(r.restr, 300) || 'nenhuma informada'}`, `Não gosta: ${c(r.naoGosta, 300) || 'nada informado'}`, `Preferências: ${c(r.pref, 300) || 'nenhuma'}`,
+    c(r.regiao, 80) ? `Região: ${c(r.regiao, 80)}` : '', c(r.obs, 2000) ? `Anotações da nutricionista: ${c(r.obs, 2000)}` : ''
+  ].filter(Boolean).join('\n');
+  const mes = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 7), usoRef = db.doc(`iaUso/${uid}`);
+  const uso = await db.runTransaction(async (t) => {
+    const s = await t.get(usoRef), u = s.exists ? s.data() : {};
+    const n = u.planGenMes === mes ? (u.planGenN || 0) : 0;
+    if (n >= PRO_IA_LIMITE_MES) return -1;
+    t.set(usoRef, {planGenMes: mes, planGenN: n + 1}, {merge: true});
+    return n + 1;
+  });
+  if (uso < 0) throw new HttpsError('resource-exhausted', `Limite de ${PRO_IA_LIMITE_MES} planos criados com IA este mês atingido.`);
+  const volta = async (msg, cod) => { await usoRef.set({planGenN: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {}); throw new HttpsError(cod || 'unavailable', msg); };
+  let resp;
+  try {
+    const rr = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {'x-api-key': String(ANTHROPIC_API_KEY.value() || '').trim(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
+      body: JSON.stringify({model: IA_MODELO, max_tokens: 16000, system: PLANO_IA_INSTRUCOES,
+        tools: [{name: 'salvar_plano', description: 'Salva o rascunho do plano alimentar.', input_schema: IA_SCHEMA}],
+        tool_choice: {type: 'auto'}, messages: [{role: 'user', content: 'Monte o rascunho do plano com estes dados:\n' + texto}]})
+    });
+    resp = await rr.json().catch(() => ({}));
+    if (!rr.ok) { console.error('PLANOIA erro', rr.status, JSON.stringify(resp).slice(0, 400)); throw new Error('api ' + rr.status); }
+  } catch (e) { return volta('Não consegui montar o plano agora. Tente de novo em alguns minutos.'); }
+  const bloco = (resp.content || []).find((x) => x.type === 'tool_use' && x.name === 'salvar_plano');
+  let out = bloco && bloco.input;
+  if (!out) { const txt = (resp.content || []).filter((x) => x.type === 'text').map((x) => x.text).join('\n'), i = txt.indexOf('{'), j = txt.lastIndexOf('}'); if (i >= 0 && j > i) { try { out = JSON.parse(txt.slice(i, j + 1)); } catch (e) {} } }
+  if (!out) return volta('Não consegui montar o plano. Tente de novo.', 'internal');
+  const plano = iaParaPlano(out);
+  if (!plano.meals.length) return volta('O plano veio vazio. Tente de novo.', 'internal');
+  plano.nutri = c(pro.nome, 60) + (pro.titulo ? ' · ' + c(pro.titulo, 60) : ''); plano.fonte = 'pro-ia'; plano.data = new Date(Date.now() - 3 * 3600e3).toLocaleDateString('pt-BR');
+  return {ok: true, plano, duvidas: (out.duvidas || []).map((x) => c(x, 200)).filter(Boolean).slice(0, 5), restantes: PRO_IA_LIMITE_MES - uso};
 });
