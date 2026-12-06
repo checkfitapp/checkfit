@@ -6,7 +6,8 @@
    - lerPlano: lê o plano alimentar (foto ou PDF) com IA e devolve no formato do app
    - estimarRefeicao: estima calorias de comida fora do plano
    - lerBio: lê o relatório da balança de bioimpedância (print ou foto) e devolve os campos do app
-   - estimarProteina: estima os gramas de proteína dos alimentos do plano e dos extras sem tabela */
+   - estimarProteina: estima os gramas de proteína dos alimentos do plano e dos extras sem tabela
+   - gerarTreino: monta uma sugestão de treino semanal a partir do questionário do assistente */
 const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {onTaskDispatched} = require('firebase-functions/v2/tasks');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
@@ -646,4 +647,77 @@ exports.estimarProteina = onCall({secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 
   if (!r) { const txt = (resp.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n'), i = txt.indexOf('{'), j = txt.lastIndexOf('}'); if (i >= 0 && j > i) { try { r = JSON.parse(txt.slice(i, j + 1)); } catch (e) {} } }
   const res = ((r && r.itens) || []).map((x) => ({i: Math.round(+x.i), g: Math.round((+x.g) * 10) / 10})).filter((x) => x.i >= 0 && x.i < itens.length && isFinite(x.g) && x.g >= 0 && x.g <= 300);
   return {ok: true, res};
+});
+
+/* ---------- Assistente de treino: monta uma ficha semanal a partir do questionário (sugestão, no formato da ficha do app) ---------- */
+const GERA_MODELO = 'claude-sonnet-5-5';
+const GERA_LIMITE_MES = 5;
+const GERA_INSTRUCOES = `Você é o assistente de treino do app CheckFit e monta uma SUGESTÃO de treino semanal de musculação para quem treina sem personal, a partir de um questionário.
+Siga as diretrizes do ACSM e boas práticas de academia no Brasil:
+- Divisão conforme os dias: 2 dias = corpo inteiro A/B; 3 dias = corpo inteiro A/B/C (iniciante) ou ABC (intermediário/avançado); 4 dias = AB superior/inferior duas vezes ou ABCD; 5 ou 6 dias = ABC repetido ou ABCDE. Cada letra é um item de "treinos", com nome dos grupos (ex.: "Peito, ombros e tríceps").
+- Iniciante: exercícios simples e seguros, muitas máquinas, 2 a 3 séries de 10 a 15 repetições, sem técnicas avançadas. Intermediário: 3 a 4 séries de 8 a 12. Avançado: 3 a 4 séries de 6 a 12, pode ter 1 técnica simples em "obs".
+- Objetivo: ganhar massa = volume moderado/alto, 8 a 12 reps; emagrecer = musculação completa + um exercício de cardio no fim de cada treino (ex.: "Esteira — caminhada inclinada" 1 série de "20 min"); força = mais séries de 4 a 6 reps nos multiarticulares (só se não for iniciante); condicionamento = circuitos simples, 12 a 15 reps, descanso curto; saúde = corpo inteiro, moderado.
+- Respeite o tempo por treino: conte cerca de 2,5 minutos por série (com descanso) mais 8 minutos de aquecimento. Não passe do tempo.
+- Use só o que existe no local informado: academia completa; academia de prédio/condomínio (halteres, alguns aparelhos, polia simples, banco); em casa com halteres (halteres, banco ou cadeira, elástico); peso do corpo (sem equipamento).
+- Limitações e lesões: evite movimentos que sobrecarregam a região (ex.: ombro = sem desenvolvimento atrás da nuca e sem mergulho; joelho = sem agachamento profundo nem saltos, prefira amplitude controlada e máquinas; coluna = sem levantamento terra, sem bom-dia e sem agachamento livre com barra; prefira apoio e máquinas). Em "obs" do exercício, dê um cuidado curto quando fizer sentido.
+- Nunca use exercícios que a pessoa disse que não gosta ou não pode fazer. Dê prioridade aos grupos que ela escolheu (um exercício a mais para eles).
+- Use nomes comuns nas academias do Brasil: Supino reto com barra, Supino inclinado com halteres, Crucifixo na máquina, Puxada frontal, Remada baixa, Remada curvada com halteres, Desenvolvimento com halteres, Elevação lateral, Rosca direta, Rosca martelo, Tríceps na polia (corda), Tríceps francês, Leg press 45°, Agachamento livre, Agachamento no Smith, Cadeira extensora, Mesa flexora, Cadeira abdutora, Elevação pélvica, Stiff com halteres, Panturrilha em pé, Abdominal supra, Prancha.
+- tipo: "multi" para multiarticulares (supinos, remadas, puxadas, agachamentos, leg press, desenvolvimento, stiff, elevação pélvica) e "mono" para o resto. descanso_multi_seg entre 60 e 120 e descanso_mono_seg entre 45 e 75 (menos para condicionamento).
+- series: lista de blocos {qtd, reps}, ex.: [{qtd: 3, reps: "10-12"}]. Prancha e cardio usam tempo em reps (ex.: "30 s", "20 min").
+- preparacao de cada treino: aquecimento curto (ex.: "5 min de bicicleta leve + 1 série leve do primeiro exercício").
+- dias: distribua os treinos pelos dias da semana com descanso entre eles quando possível (ex.: 3 dias = segunda, quarta e sexta).
+- notas: 2 ou 3 frases sobre como progredir (ex.: "Quando conseguir fazer todas as repetições com folga, aumente um pouco a carga") e terminando com "Este é um treino sugerido. Se puder, revise com um profissional de Educação Física.".
+- objetivo: o objetivo em poucas palavras. prof: "CheckFit (IA)". e_ficha: true.
+- duvidas: até 3 dicas curtas e úteis para a pessoa (ex.: "Comece com cargas leves na primeira semana para aprender os movimentos.").
+- Responda SEMPRE chamando a ferramenta salvar_ficha uma única vez.`;
+exports.gerarTreino = onCall({secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 300, memory: '512MiB'}, async (req) => {
+  const uid = req.auth && req.auth.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Entre no app primeiro.');
+  const d = req.data || {}, r = d.r || {}, p = d.perfil || {};
+  const c = (v, n) => String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim().slice(0, n);
+  const OBJ = {massa: 'ganhar massa muscular', emagrecer: 'emagrecer', forca: 'ganhar força', cond: 'melhorar o condicionamento', saude: 'saúde e bem-estar'};
+  const EXP = {zero: 'iniciante (começando agora)', menos1: 'iniciante (menos de 1 ano)', mais1: 'intermediário/avançado (mais de 1 ano)'};
+  const LOC = {academia: 'academia completa', predio: 'academia de prédio/condomínio', casa: 'em casa com halteres', corpo: 'só com o peso do corpo'};
+  const PRI = {pernas: 'pernas e glúteos', superior: 'peito e braços', costas: 'costas', equilibrado: 'equilibrado (sem prioridade)'};
+  const dias = Math.max(2, Math.min(6, Math.round(+r.dias || 3))), tempo = [30, 45, 60, 90].includes(+r.tempo) ? +r.tempo : 60;
+  const lim = (Array.isArray(r.lim) ? r.lim : []).map((x) => c(x, 30)).filter(Boolean).slice(0, 6);
+  const texto = [
+    `Objetivo: ${OBJ[r.obj] || 'saúde e bem-estar'}`, `Experiência: ${EXP[r.exp] || EXP.zero}`, `Dias por semana: ${dias}`, `Tempo por treino: ${tempo} minutos`,
+    `Local: ${LOC[r.local] || LOC.academia}`, `Limitações ou lesões: ${lim.length ? lim.join(', ') : 'nenhuma'}${c(r.limTxt, 120) ? ' — ' + c(r.limTxt, 120) : ''}`,
+    `Prioridade: ${PRI[r.prio] || PRI.equilibrado}`, `Não gosta ou não pode fazer: ${c(r.evitar, 160) || 'nada informado'}`,
+    `Sexo: ${p.sexo === 'F' ? 'feminino' : p.sexo === 'M' ? 'masculino' : 'não informado'}`, `Idade: ${+p.idade > 0 ? Math.round(+p.idade) : 'não informada'}`, `Peso: ${+p.peso > 0 ? Math.round(+p.peso) + ' kg' : 'não informado'}`,
+    c(r.obs, 200) ? `Observação: ${c(r.obs, 200)}` : ''
+  ].filter(Boolean).join('\n');
+  const mes = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 7), usoRef = db.doc(`iaUso/${uid}`);
+  const uso = await db.runTransaction(async (t) => {
+    const s = await t.get(usoRef), u = s.exists ? s.data() : {};
+    const n = u.genMes === mes ? (u.genN || 0) : 0;
+    if (n >= GERA_LIMITE_MES) return -1;
+    t.set(usoRef, {genMes: mes, genN: n + 1, genTotal: (u.genTotal || 0) + 1}, {merge: true});
+    return n + 1;
+  });
+  if (uso < 0) throw new HttpsError('resource-exhausted', `Você já criou ${GERA_LIMITE_MES} treinos este mês. No mês que vem libera de novo.`);
+  let resp;
+  try {
+    const rr = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {'x-api-key': String(ANTHROPIC_API_KEY.value() || '').trim(), 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
+      body: JSON.stringify({model: GERA_MODELO, max_tokens: 8000, system: GERA_INSTRUCOES,
+        tools: [{name: 'salvar_ficha', description: 'Salva o treino semanal sugerido.', input_schema: FICHA_SCHEMA}],
+        tool_choice: {type: 'auto'}, messages: [{role: 'user', content: 'Monte o treino para esta pessoa:\n' + texto}]})
+    });
+    resp = await rr.json().catch(() => ({}));
+    if (!rr.ok) { console.error('GERA erro', rr.status, JSON.stringify(resp).slice(0, 400)); throw new Error('api ' + rr.status); }
+  } catch (e) {
+    await usoRef.set({genN: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {});
+    throw new HttpsError('unavailable', 'Não consegui montar o treino agora. Tente de novo em alguns minutos.');
+  }
+  const bloco = (resp.content || []).find((x) => x.type === 'tool_use' && x.name === 'salvar_ficha');
+  let out = bloco && bloco.input;
+  if (!out) { const txt = (resp.content || []).filter((x) => x.type === 'text').map((x) => x.text).join('\n'), i = txt.indexOf('{'), j = txt.lastIndexOf('}'); if (i >= 0 && j > i) { try { out = JSON.parse(txt.slice(i, j + 1)); } catch (e) {} } }
+  if (!out) { await usoRef.set({genN: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {}); throw new HttpsError('internal', 'Não consegui montar o treino. Tente de novo.'); }
+  const treino = iaParaFicha(out);
+  treino.prof = 'CheckFit (IA)'; treino.fonte = 'ia-gerado'; treino.gerado = {em: Date.now(), obj: c(r.obj, 12), dias, tempo, local: c(r.local, 12)};
+  if (!treino.fichas.length) { await usoRef.set({genN: admin.firestore.FieldValue.increment(-1)}, {merge: true}).catch(() => {}); throw new HttpsError('internal', 'O treino veio vazio. Tente de novo.'); }
+  return {ok: true, treino, duvidas: (out.duvidas || []).map((x) => c(x, 160)).filter(Boolean).slice(0, 3), restantes: GERA_LIMITE_MES - uso};
 });
