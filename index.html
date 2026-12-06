@@ -90,6 +90,11 @@ main{display:flex;flex-direction:column;gap:14px;padding-top:14px}
 .opts{display:flex;gap:6px;flex-wrap:wrap;padding:0 14px}
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:700;min-height:34px}
 .chip[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--fg)}
+.gt-q{display:flex;flex-direction:column;gap:8px;margin-top:14px}.gt-ch{display:flex;flex-wrap:wrap;gap:8px}.gt-ch .chip,.gt-sn .chip{font-size:14px;min-height:40px;padding:6px 14px}
+.gt-in{width:100%;box-sizing:border-box;min-height:44px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 10px;color:var(--fg);font-size:16px}
+.gt-parq{margin:12px 0;padding-left:20px;display:flex;flex-direction:column;gap:12px}.gt-parq li span{display:block;margin-bottom:6px}.gt-sn{display:flex;gap:8px}
+.gt-ent{border-color:var(--accent)}
+.env-card{display:flex;align-items:center;gap:12px;border-color:var(--accent)}.env-card>div{flex:1;display:flex;flex-direction:column}.env-ic{font-size:28px}.env-card .primary{min-width:76px}
 .items{display:flex;flex-direction:column}
 .item{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid var(--line)}
 .check{width:40px;height:40px;border-radius:12px;border:2px solid var(--line);background:var(--surface);display:grid;place-items:center}
@@ -2143,11 +2148,12 @@ function planosView0(){
     const t = S.treino;
     h += `<section class="card"><div class="thead"><div><h2>Ficha de treino</h2><div class="sub">${esc(t.prof || (tOrig === 'proprio' ? 'Montada por você' : ''))}${t.objetivo ? ' · ' + esc(t.objetivo) : ''}</div></div>${origemPill(tOrig)}</div>
       <div class="lines" style="margin-top:8px">${t.fichas.map(f => `<details class="pm"><summary><b>${esc(f.id)} · ${esc(f.nome || '')}</b><span class="sub"> · ${f.ex.length} exercício(s)</span></summary><ul>${f.ex.map(e => `<li>${esc(e.n)}${e.aj ? ' <span class="pill s-ok">seu ajuste</span>' : ''}${Array.isArray(e.s) ? ' <span class="sub">' + esc(specTxt(e.s)) + '</span>' : ''}</li>`).join('')}</ul></details>`).join('')}</div>
-      <div class="row" style="margin-top:10px">${(tOrig === 'proprio' || tOrig === 'ia') ? `<button class="primary" id="tr-edit" data-act="ced" data-k="treino">Editar minha ficha</button><button class="ghost" id="tr-ler" data-act="leropen" data-tipo="ficha">📄 Enviar ficha atualizada</button>` : `<button class="primary" id="aj-treino" data-act="majustes" data-k="treino">Meus ajustes</button>` + `<button class="ghost" id="tr-ler" data-act="leropen" data-tipo="ficha">📄 Enviar ficha atualizada</button>`}</div>
+      <div class="row" style="margin-top:10px">${(tOrig === 'proprio' || tOrig === 'ia') ? `<button class="primary" id="tr-edit" data-act="ced" data-k="treino">Editar minha ficha</button><button class="ghost" id="tr-ler" data-act="leropen" data-tipo="ficha">📄 Enviar ficha atualizada</button>` : `<button class="primary" id="aj-treino" data-act="majustes" data-k="treino">Meus ajustes</button>` + `<button class="ghost" id="tr-ler" data-act="leropen" data-tipo="ficha">📄 Enviar ficha atualizada</button>`}${gtPode() ? `<button class="ghost" id="tr-gt" data-act="gtabre">✨ Novo treino com IA</button>` : ''}</div>
       ${tOrig !== 'proprio' ? '<p class="tip" style="margin:8px 0 0">Esta ficha foi montada pelo seu professor ou personal. Em <b>Meus ajustes</b> você pode trocar um exercício por outro ou acrescentar exercícios, sem alterar o original. Quando o professor mudar a ficha, toque em <b>Enviar ficha atualizada</b> e mande a ficha nova pelo WhatsApp do CheckFit. Nós atualizamos aqui no app para você.</p>' : ''}</section>`;
   } else {
     h += `<section class="card"><h2>Ficha de treino</h2><p class="sub" style="margin:4px 0 10px">Você ainda não tem ficha de treino.</p>
       <div class="choice">
+       ${gtPode() ? `<button class="ghost ch gt-ent" id="tr-gt-novo" data-act="gtabre"><b>✨ Criar meu treino com IA</b><small>Responda algumas perguntas e receba um treino semanal para revisar.</small></button>` : ''}
        <button class="ghost ch" data-act="ced" data-k="treino"><b>Montar minha ficha</b><small>Para quem treina por conta própria.</small></button>
        <div class="ch2"><b>Tenho personal ou professor</b><small>Tire foto da ficha dele e o app monta os treinos para você conferir.</small><button class="primary" id="tr-ler-novo" data-act="leropen" data-tipo="ficha">📄 Enviar minha ficha</button></div>
       </div></section>`;
@@ -4448,7 +4454,7 @@ async function lerSalvar(){
     if(!T.fichas.length || !validTreino(T)){ L.msg = 'A ficha ficou incompleta. Envie outra foto ou fale com o suporte.'; render(); return; }
     try{
       await S.db.doc('config/treino').set({json:JSON.stringify(T), origem:'ia', atualizado:new Date().toISOString(), ia:{em:Date.now(), duvidas:L.duvidas.length}});
-      S.ler = null; S.mode = 'app'; S.tab = 'inicio'; S.date = today(); toast('Ficha carregada! Bom treino. 💪'); render(); window.scrollTo(0, 0);
+      const gerou = !!L.gerado, env = L.enviado; if(env) envResp(env.cod, 'aceito'); S.ler = null; S.gt = null; S.mode = 'app'; S.tab = 'inicio'; S.date = today(); toast(gerou ? 'Treino salvo! Bom treino. 💪' : 'Ficha carregada! Bom treino. 💪'); render(); window.scrollTo(0, 0);
     }catch(e){ console.error(e); L.msg = 'Não consegui salvar agora. Verifique a internet e tente de novo.'; render(); }
     return;
   }
@@ -4460,7 +4466,8 @@ async function lerSalvar(){
   const plano = {...P, data:P.data || new Date().toLocaleDateString('pt-BR')};
   if(!validPlan(plano)){ L.msg = 'O plano está incompleto. Envie outra foto ou fale com o suporte.'; render(); return; }
   try{
-    await S.db.doc('config/plano').set({json:JSON.stringify(plano), origem:'ia', atualizado:new Date().toISOString(), ia:{em:Date.now(), duvidas:L.duvidas.length}});
+    await S.db.doc('config/plano').set({json:JSON.stringify(plano), origem:'ia', atualizado:new Date().toISOString(), ia:{em:Date.now(), duvidas:L.duvidas.length}, ...(L.enviado ? {pro:L.enviado.cod} : {})});
+    if(L.enviado) envResp(L.enviado.cod, 'aceito');
     S.ler = null; S.mode = 'app'; S.tab = 'inicio'; S.date = today(); toast('Plano carregado! Bom começo. 💪'); render(); window.scrollTo(0, 0);
   }catch(e){ console.error(e); L.msg = 'Não consegui salvar agora. Verifique a internet e tente de novo.'; render(); }
 }
@@ -4474,10 +4481,10 @@ function lerView(){
   if(L.fase === 'revisar' && F){
     const T = L.treino, DS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
     const ag = T.agenda ? Object.entries(T.agenda).sort().map(([d, id]) => DS[+d] + ': ' + id).join(' · ') : '';
-    return `<section class="card" id="view-ler"><div class="bhead"><h2>Confira sua ficha</h2>${voltarF}</div>
-      <p class="sub" style="margin:0">Compare com a ficha do seu professor. Ajuste os nomes dos treinos se precisar.</p>
-      ${L.duvidas.length ? `<div class="banner lerduv" role="note"><b>Pontos para conferir</b><ul>${L.duvidas.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
-      <label class="bf" for="ler-prof"><span>Professor</span><input id="ler-prof" value="${esc(T.prof || '')}" placeholder="Nome do professor ou personal"></label>
+    return `<section class="card" id="view-ler"><div class="bhead"><h2>${L.enviado ? '📩 Treino de ' + esc(L.enviado.nome) : L.gerado ? '✨ Seu treino sugerido' : 'Confira sua ficha'}</h2>${voltarF}</div>
+      <p class="sub" style="margin:0">${L.enviado ? `${esc(L.enviado.nome)} enviou este treino para você. Confira e toque em usar para ele virar a sua ficha${S.treino ? ' (substitui a atual)' : ''}.` : L.gerado ? 'Montado pela IA do CheckFit com as suas respostas. Confira os exercícios e, se puder, mostre a um profissional de Educação Física. Depois de salvar, dá para trocar qualquer exercício em Planos › Editar minha ficha.' : 'Compare com a ficha do seu professor. Ajuste os nomes dos treinos se precisar.'}</p>
+      ${L.duvidas.length ? `<div class="banner lerduv" role="note"><b>${L.gerado ? 'Dicas' : 'Pontos para conferir'}</b><ul>${L.duvidas.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
+      ${L.gerado || L.enviado ? `<input type="hidden" id="ler-prof" value="${esc(T.prof || '')}">` : `<label class="bf" for="ler-prof"><span>Professor</span><input id="ler-prof" value="${esc(T.prof || '')}" placeholder="Nome do professor ou personal"></label>`}
       ${ag ? `<p class="tip" style="margin:0">Dias da semana: ${esc(ag)}</p>` : ''}
       <div class="lermeals">${T.fichas.map((f, i) => `<div class="lermeal"><div class="lermlab lerf"><span>Treino</span><span>Nome</span></div><div class="lermh"><span class="lerid">${esc(f.id)}</span><input id="ler-fn-${i}" value="${esc(f.nome)}" aria-label="Nome do treino ${esc(f.id)}"><button class="ghost" data-act="lerdel" data-i="${i}" aria-label="Remover treino ${esc(f.id)}">✕</button></div>
         <ul class="leritens">${f.ex.map(e => `<li>${esc(e.n)} <span class="sub">${e.s ? esc(e.s.map(b => b[0] + '×' + b[1]).join(' + ')) : 'séries da semana'}${e.c ? ' · ' + String(e.c).replace('.', ',') + ' kg' : ''}${e.desc ? ' · descanso ' + lerMs(e.desc) : ''}</span>${e.obs ? `<br><span class="lerou">${esc(e.obs)}</span>` : ''}</li>`).join('')}</ul>
@@ -4485,27 +4492,27 @@ function lerView(){
       ${(T.extras || []).length ? `<div class="lermeal"><div class="lerop" style="margin-top:0">Extras</div><ul class="leritens">${T.extras.map(x => `<li><b>${esc(x.nome)}</b> <span class="sub">${x.freq === 2 ? 'dia sim, dia não' : 'a cada ' + x.freq + ' dias'}</span><br><span class="lerou">${esc(x.ex.map(e => e.n + ' ' + e.s.map(b => b[0] + '×' + b[1]).join(' + ')).join(' · '))}</span></li>`).join('')}</ul></div>` : ''}
       ${(T.semanas || []).length ? `<div class="lermeal"><div class="lerop" style="margin-top:0">Periodização · ${T.semanas.length} semanas${T.inicio ? ' a partir de ' + T.inicio.split('-').reverse().join('/') : ''}</div><ol class="leritens">${T.semanas.map(w => `<li>${esc(w.txt)}</li>`).join('')}</ol></div>` : ''}
       ${T.notas ? `<p class="tip" style="margin:0">${esc(T.notas)}</p>` : ''}
-      <div class="bf"><span>Descanso padrão entre as séries <small>use o que o professor passou</small></span><div class="bgrid"><label class="bf" for="ler-d-multi"><span>Multiarticulares</span><input id="ler-d-multi" inputmode="numeric" value="${lerMs(T.desc.multi)}" placeholder="1:30"></label><label class="bf" for="ler-d-mono"><span>Demais exercícios</span><input id="ler-d-mono" inputmode="numeric" value="${lerMs(T.desc.mono)}" placeholder="1:00"></label></div></div>
+      <div class="bf"><span>Descanso padrão entre as séries <small>${L.enviado ? 'definido por ' + esc(L.enviado.nome) : L.gerado ? 'sugerido pela IA, ajuste se quiser' : 'use o que o professor passou'}</small></span><div class="bgrid"><label class="bf" for="ler-d-multi"><span>Multiarticulares</span><input id="ler-d-multi" inputmode="numeric" value="${lerMs(T.desc.multi)}" placeholder="1:30"></label><label class="bf" for="ler-d-mono"><span>Demais exercícios</span><input id="ler-d-mono" inputmode="numeric" value="${lerMs(T.desc.mono)}" placeholder="1:00"></label></div></div>
       <p class="tip" style="margin:0">Exercícios com descanso próprio na ficha já aparecem com o tempo ao lado. Depois de salvar, em <b>Planos › Editar minha ficha</b>, dá para mudar o descanso, a carga e as séries de qualquer exercício.</p>
       ${msg}
-      <button class="primary" id="ler-salvar" data-act="lersalvar" style="width:100%">Usar esta ficha</button>
-      <div class="row" style="justify-content:center"><button class="linkbtn" data-act="lerdenovo">Enviar outra foto</button></div>
-      <div class="row" style="justify-content:center">${zap}</div></section>`;
+      <button class="primary" id="ler-salvar" data-act="lersalvar" style="width:100%">${L.gerado || L.enviado ? (S.treino ? 'Usar este treino (substitui a ficha atual)' : 'Usar este treino') : 'Usar esta ficha'}</button>
+      <div class="row" style="justify-content:center">${L.enviado ? '<button class="linkbtn" data-act="envrecusa">Não usar este treino</button>' : L.gerado ? '<button class="linkbtn" data-act="gtrefaz">Mudar as respostas e gerar de novo</button>' : '<button class="linkbtn" data-act="lerdenovo">Enviar outra foto</button>'}</div>
+      ${L.gerado || L.enviado ? '' : `<div class="row" style="justify-content:center">${zap}</div>`}</section>`;
   }
   if(L.fase === 'revisar'){
     const P = L.plano;
-    return `<section class="card" id="view-ler"><div class="bhead"><h2>Confira seu plano</h2>${voltar}</div>
-      <p class="sub" style="margin:0">Compare com o papel da sua nutricionista. Ajuste os horários e os nomes se precisar.${P.meals.some(m => m._sug) ? ' Onde o plano não trazia horário, o app sugeriu um: toque para trocar.' : ''}</p>
+    return `<section class="card" id="view-ler"><div class="bhead"><h2>${L.enviado ? '📩 Plano de ' + esc(L.enviado.nome) : 'Confira seu plano'}</h2>${voltar}</div>
+      <p class="sub" style="margin:0">${L.enviado ? `${esc(L.enviado.nome)} enviou este plano para você. Confira e toque em usar para ele virar o seu plano${PLAN.length ? ' (substitui o atual)' : ''}.` : ''}${L.enviado ? '' : 'Compare com o papel da sua nutricionista.'} Ajuste os horários e os nomes se precisar.${P.meals.some(m => m._sug) ? ' Onde o plano não trazia horário, o app sugeriu um: toque para trocar.' : ''}</p>
       ${L.duvidas.length ? `<div class="banner lerduv" role="note"><b>Pontos para conferir</b><ul>${L.duvidas.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
       <div class="bgrid"><label class="bf" for="ler-nutri"><span>Nutricionista</span><input id="ler-nutri" value="${esc(P.nutri || '')}" placeholder="Nome e CRN"></label><label class="bf" for="ler-agua"><span>Água por dia (ml)</span><input id="ler-agua" inputmode="numeric" value="${P.agua || ''}" placeholder="Ex.: 2500"></label></div>
       <div class="lermeals">${P.meals.map((m, i) => `<div class="lermeal"><div class="lermlab"><span>Horário${m._sug ? ' <em>sugerido, ajuste se quiser</em>' : (m.time ? '' : ' <em>escolha o horário</em>')}</span><span>Refeição</span></div><div class="lermh"><input id="ler-h-${i}" type="time" value="${esc(m.time || '')}" aria-label="Horário de ${esc(m.name)}" class="${m.time ? (m._sug ? 'sug' : '') : 'falta'}"><input id="ler-n-${i}" value="${esc(m.name)}" aria-label="Nome da refeição"><button class="ghost" data-act="lerdel" data-i="${i}" aria-label="Remover ${esc(m.name)}">✕</button></div>
         ${m.options.map(o => `${m.options.length > 1 ? `<div class="lerop">${esc(o.label)}</div>` : ''}<ul class="leritens">${o.items.map(it => `<li>${lerEscolha(it.ch)}</li>`).join('')}</ul>`).join('')}
         ${m.tip ? `<p class="tip" style="margin:6px 0 0">${esc(m.tip)}</p>` : ''}</div>`).join('')}</div>
-      <p class="tip" style="margin:0">As calorias de cada alimento são estimativas do CheckFit. O que vale é o plano da sua nutricionista.</p>
+      <p class="tip" style="margin:0">${L.enviado ? 'As calorias de cada alimento são estimativas.' : 'As calorias de cada alimento são estimativas do CheckFit. O que vale é o plano da sua nutricionista.'}</p>
       ${msg}
-      <button class="primary" id="ler-salvar" data-act="lersalvar" style="width:100%">Usar este plano</button>
-      <div class="row" style="justify-content:center"><button class="linkbtn" data-act="lerdenovo">Enviar outra foto</button></div>
-      <div class="row" style="justify-content:center">${zap}</div></section>`;
+      <button class="primary" id="ler-salvar" data-act="lersalvar" style="width:100%">${L.enviado && PLAN.length ? 'Usar este plano (substitui o atual)' : 'Usar este plano'}</button>
+      <div class="row" style="justify-content:center">${L.enviado ? '<button class="linkbtn" data-act="envrecusa">Não usar este plano</button>' : '<button class="linkbtn" data-act="lerdenovo">Enviar outra foto</button>'}</div>
+      ${L.enviado ? '' : `<div class="row" style="justify-content:center">${zap}</div>`}</section>`;
   }
   const temPdf = L.arqs.some(a => a.tipo === 'application/pdf');
   return `<section class="card" id="view-ler"><div class="bhead"><h2>${F ? 'Enviar minha ficha' : 'Enviar meu plano'}</h2>${voltarF}</div>
@@ -6118,6 +6125,7 @@ function proVerifica(){
 }
 /* remoção pelo profissional: o resumo ganha removido:true; o paciente tem 7 dias de carência */
 function proEscuta(c){
+  try{ proEnvEscuta(c); }catch(e){}
   const uid = S.user && S.user.uid, k = c && uid ? c + '/' + uid : '';
   if(k === PRO_SNAPK) return; if(PRO_SNAP){ try{ PRO_SNAP(); }catch(e){} PRO_SNAP = null; } PRO_SNAPK = k; S.proRem = 0; S.proSt = c && PRO_DEMO[c] ? 'aceito' : (S.prof && S.prof.pro && S.prof.pro.st) || 'pendente';
   if(!k || !FS || PRO_DEMO[c]) return;
@@ -6956,6 +6964,98 @@ function protRel(dates){
   return {L, media:Math.round(media), M, naMeta, abaixo:M ? L.length - naMeta : 0, falta:L.some(x => x.falta), semHoje:dates.includes(today()) && !tarde};
 }
 
+/* ---------- Assistente de treino com IA: triagem (PAR-Q, não sai do aparelho) → questionário → sugestão revisada na tela de "Confira sua ficha" ---------- */
+const GT_PARQ = ['Algum médico já disse que você tem problema no coração e que só deve fazer atividade física com orientação médica?', 'Você sente dor no peito quando faz atividade física?', 'No último mês, você sentiu dor no peito sem estar fazendo atividade física?', 'Você perde o equilíbrio por tontura ou já desmaiou?', 'Você tem algum problema nos ossos ou nas articulações que pode piorar com exercício?', 'Você toma remédio para pressão alta ou para o coração?', 'Existe algum outro motivo para você não fazer atividade física agora (gravidez, cirurgia recente, outro)?'];
+const GT_Q = {
+  obj:['Qual é o seu objetivo?', [['massa', 'Ganhar massa'], ['emagrecer', 'Emagrecer'], ['forca', 'Ganhar força'], ['cond', 'Condicionamento'], ['saude', 'Saúde e bem-estar']]],
+  exp:['Há quanto tempo você treina musculação?', [['zero', 'Começando agora'], ['menos1', 'Menos de 1 ano'], ['mais1', 'Mais de 1 ano']]],
+  dias:['Quantos dias por semana?', [['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6']]],
+  tempo:['Quanto tempo por treino?', [['30', '30 min'], ['45', '45 min'], ['60', '1 hora'], ['90', '1h30']]],
+  local:['Onde você vai treinar?', [['academia', 'Academia completa'], ['predio', 'Academia de prédio'], ['casa', 'Em casa com halteres'], ['corpo', 'Sem equipamento']]],
+  prio:['Quer dar prioridade a alguma parte?', [['equilibrado', 'Equilibrado'], ['pernas', 'Pernas e glúteos'], ['superior', 'Peito e braços'], ['costas', 'Costas']]]
+};
+const GT_LIM = [['ombro', 'Ombro'], ['joelho', 'Joelho'], ['coluna', 'Coluna / lombar'], ['punho', 'Punho / cotovelo'], ['quadril', 'Quadril']];
+function gtPode(){ return !(PROX && PROX.tipo === 'personal' && (PRO_PREVIA || proCod())); }
+const gtSt = () => S.gt = S.gt || {fase:'triagem', parq:{}, lib:false, aceite:false, r:{obj:'', exp:'', dias:'', tempo:'', local:'', prio:'equilibrado', lim:[]}, msg:''};
+function gtAbre(){ if(!gtPode()) return; S.plus = false; S.gt = null; gtSt(); S.mode = 'gertreino'; render(); window.scrollTo(0, 0); }
+function gtChips(k){ const [q, ops] = GT_Q[k], v = gtSt().r[k]; return `<div class="gt-q"><b>${q}</b><div class="gt-ch" role="group" aria-label="${esc(q)}">${ops.map(([val, t]) => `<button type="button" class="chip${v === val ? ' on' : ''}" aria-pressed="${v === val}" data-act="gtset" data-k="${k}" data-v="${val}">${t}</button>`).join('')}</div></div>`; }
+function gtView(){
+  const G = gtSt(), voltar = `<button class="ghost" data-act="gtsai">Cancelar</button>`, msg = G.msg ? `<p class="banner" role="alert" style="margin:0">${esc(G.msg)}</p>` : '';
+  if(G.fase === 'gerando') return `<section class="card" id="view-gt"><h2>Montando o seu treino…</h2><div class="lerspin" aria-hidden="true"></div><p class="sub" style="margin:0;text-align:center">Leva uns 30 segundos. Não feche o app.</p></section>`;
+  if(G.fase === 'triagem'){
+    const resp = GT_PARQ.every((_, i) => G.parq[i] != null), algum = GT_PARQ.some((_, i) => G.parq[i] === 1);
+    return `<section class="card" id="view-gt"><div class="bhead"><h2>✨ Criar meu treino</h2>${voltar}</div>
+      <p class="sub" style="margin:0">Antes, algumas perguntas rápidas sobre a sua saúde. Estas respostas ficam só no seu celular.</p>
+      <ol class="gt-parq">${GT_PARQ.map((q, i) => `<li><span>${q}</span><div class="gt-sn"><button type="button" class="chip${G.parq[i] === 1 ? ' on' : ''}" aria-pressed="${G.parq[i] === 1}" data-act="gtparq" data-i="${i}" data-v="1">Sim</button><button type="button" class="chip${G.parq[i] === 0 ? ' on' : ''}" aria-pressed="${G.parq[i] === 0}" data-act="gtparq" data-i="${i}" data-v="0">Não</button></div></li>`).join('')}</ol>
+      ${algum ? `<div class="banner" role="note" style="margin:0"><b>Converse com um médico antes de começar.</b> Pelo que você respondeu, o recomendado é ter a liberação de um médico para treinar.<label class="lerok" style="margin-top:8px"><input type="checkbox" id="gt-lib" ${G.lib ? 'checked' : ''}> <span>Já tenho liberação médica para fazer musculação.</span></label></div>` : ''}
+      <button class="primary" data-act="gtsegue" style="width:100%" ${resp && (!algum || G.lib) ? '' : 'disabled'}>Continuar</button></section>`;
+  }
+  const R = G.r, ok = R.obj && R.exp && R.dias && R.tempo && R.local;
+  return `<section class="card" id="view-gt"><div class="bhead"><h2>✨ Criar meu treino</h2>${voltar}</div>
+    <p class="sub" style="margin:0">Responda e a IA monta um treino semanal para você revisar antes de usar.</p>
+    ${['obj', 'exp', 'dias', 'tempo', 'local', 'prio'].map(gtChips).join('')}
+    <div class="gt-q"><b>Tem alguma dor, lesão ou limitação?</b><div class="gt-ch" role="group" aria-label="Limitações">${GT_LIM.map(([v, t]) => `<button type="button" class="chip${R.lim.includes(v) ? ' on' : ''}" aria-pressed="${R.lim.includes(v)}" data-act="gtlim" data-v="${v}">${t}</button>`).join('')}</div>
+      <input id="gt-limtxt" maxlength="120" value="${esc(R.limTxt || '')}" placeholder="Outra ou detalhe (opcional)" class="gt-in"></div>
+    <div class="gt-q"><b>Algum exercício que você não gosta ou não pode fazer?</b><input id="gt-evitar" maxlength="160" value="${esc(R.evitar || '')}" placeholder="Ex.: agachamento livre, burpee (opcional)" class="gt-in"></div>
+    <div class="gt-q"><b>Quer acrescentar algo?</b><input id="gt-obs" maxlength="200" value="${esc(R.obs || '')}" placeholder="Ex.: treino de manhã cedo, quero focar em glúteos (opcional)" class="gt-in"></div>
+    <label class="lerok"><input type="checkbox" id="gt-aceite" ${G.aceite ? 'checked' : ''}> <span>Concordo que estas respostas, com minha idade, sexo e peso, sejam enviadas a um serviço de inteligência artificial só para montar o treino.</span></label>
+    <p class="tip" style="margin:0">O treino é uma sugestão. Se puder, mostre a um profissional de Educação Física. Pare e procure ajuda se sentir dor durante os exercícios.</p>
+    ${msg}
+    <button class="primary" data-act="gtgera" style="width:100%" ${ok ? '' : 'disabled'}>Montar meu treino</button>
+    ${G.restantes != null ? `<p class="tip" style="margin:0;text-align:center">Você ainda pode criar ${G.restantes} ${G.restantes === 1 ? 'treino' : 'treinos'} este mês.</p>` : ''}</section>`;
+}
+function gtLe(){ const G = gtSt(), g = id => (document.getElementById(id) || {}).value; if(g('gt-evitar') != null){ G.r.limTxt = (g('gt-limtxt') || '').trim(); G.r.evitar = (g('gt-evitar') || '').trim(); G.r.obs = (g('gt-obs') || '').trim(); } const a = document.getElementById('gt-aceite'); if(a) G.aceite = a.checked; const l = document.getElementById('gt-lib'); if(l) G.lib = l.checked; }
+async function gtGera(){
+  const G = gtSt(); gtLe(); G.msg = '';
+  if(!G.aceite){ G.msg = 'Marque a concordância para continuar.'; render(); return; }
+  if(typeof navigator !== 'undefined' && navigator.onLine === false){ G.msg = 'Sem internet agora. Tente quando estiver conectado.'; render(); return; }
+  G.fase = 'gerando'; render(); window.scrollTo(0, 0);
+  try{
+    const P = S.prof || {}, r = await pushFn('gerarTreino')({r:{...G.r, dias:+G.r.dias, tempo:+G.r.tempo}, perfil:{sexo:P.sexo || '', idade:+P.idade || 0, peso:weightOn(today()).w || 0}});
+    if(S.gt !== G) return;
+    const d = r.data || {}; G.restantes = d.restantes;
+    if(!d.ok || !d.treino){ G.fase = 'quest'; G.msg = 'Não consegui montar o treino. Tente de novo.'; render(); return; }
+    S.ler = {tipo:'ficha', fase:'revisar', arqs:[], aceite:true, treino:d.treino, duvidas:d.duvidas || [], msg:'', gerado:true};
+    S.mode = 'ler'; render(); window.scrollTo(0, 0);
+  }catch(e){ if(S.gt !== G) return; G.fase = 'quest'; G.msg = (e && e.message) || 'Não consegui montar o treino agora.'; render(); }
+}
+function gtAct(a, b){
+  if(a === 'gtabre'){ gtAbre(); return true; }
+  const G = S.gt; if(!G) return false;
+  gtLe();
+  if(a === 'gtsai'){ S.gt = null; S.mode = 'app'; render(); window.scrollTo(0, 0); return true; }
+  if(a === 'gtparq'){ G.parq[+b.dataset.i] = +b.dataset.v; render(); return true; }
+  if(a === 'gtsegue'){ G.fase = 'quest'; render(); window.scrollTo(0, 0); return true; }
+  if(a === 'gtset'){ G.r[b.dataset.k] = b.dataset.v; render(); return true; }
+  if(a === 'gtlim'){ const v = b.dataset.v, i = G.r.lim.indexOf(v); if(i >= 0) G.r.lim.splice(i, 1); else G.r.lim.push(v); render(); return true; }
+  if(a === 'gtgera'){ gtGera(); return true; }
+  if(a === 'gtrefaz'){ S.ler = null; G.fase = 'quest'; S.mode = 'gertreino'; render(); window.scrollTo(0, 0); return true; }
+  return false;
+}
+document.addEventListener('change', e => { if(e.target && e.target.id === 'gt-lib' && S.gt){ S.gt.lib = e.target.checked; render(); } });
+
+/* ---------- Plano ou treino enviado pelo profissional (pros/{cod}/envios/{uid}): o paciente confere e decide se usa ---------- */
+let ENV_SNAP = null, ENV_K = '';
+function proEnvEscuta(c){
+  const uid = S.user && S.user.uid, k = c && uid && !PRO_DEMO[c] ? c + '/' + uid : '';
+  if(k === ENV_K) return; if(ENV_SNAP){ try{ ENV_SNAP(); }catch(e){} ENV_SNAP = null; } ENV_K = k; S.proEnv = null;
+  if(!k || !FS) return;
+  ENV_SNAP = FS.collection('pros').doc(c).collection('envios').doc(uid).onSnapshot(s => { const d = s.exists ? s.data() : null; S.proEnv = d && d.status === 'novo' && d.json ? {cod:c, ...d} : null; if(S.ready) render(); }, () => {});
+}
+function envCard(){
+  const E = S.proEnv; if(!E || PRO_PREVIA || S.proSt !== 'aceito') return '';
+  const nome = (PROX && PROX.nome) || 'Seu profissional', T = E.tipo === 'treino';
+  return `<section class="card env-card" role="status"><span class="env-ic" aria-hidden="true">📩</span><div><b>${esc(nome)} enviou ${T ? 'um treino novo' : 'um plano alimentar novo'} para você.</b><span class="sub">Confira antes de usar.</span></div><button class="primary" data-act="envver">Ver</button></section>`;
+}
+function envAbre(){
+  const E = S.proEnv; if(!E) return; let o = null; try{ o = JSON.parse(E.json); }catch(e){}
+  if(!o){ toast('Não consegui abrir o envio.'); return; }
+  const nome = (PROX && PROX.nome) || 'seu profissional';
+  S.ler = {tipo:E.tipo === 'treino' ? 'ficha' : 'plano', fase:'revisar', arqs:[], aceite:true, treino:E.tipo === 'treino' ? o : null, plano:E.tipo === 'treino' ? null : o, duvidas:[], msg:'', enviado:{cod:E.cod, nome}};
+  S.mode = 'ler'; render(); window.scrollTo(0, 0);
+}
+function envResp(cod, st){ const uid = S.user && S.user.uid; if(!cod || !uid || !FS) return; FS.collection('pros').doc(cod).collection('envios').doc(uid).update({status:st, respEm:firebase.firestore.FieldValue.serverTimestamp()}).catch(() => {}); }
+
 /* ---------- Treino de musculação: ficha, modo treinar, descanso, recordes ---------- */
 const WD_LONG = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 const slug = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'ex';
@@ -7329,7 +7429,7 @@ function render(){
   else lbl.textContent=d.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
   { const hb=document.getElementById('hoje'), td=today(); if(hb) hb.hidden = S.view==='dia' ? S.date===td : S.view==='semana' ? weekStart(S.date)===weekStart(td) : S.date.slice(0,7)===td.slice(0,7); }
   const app=document.getElementById('app');
-  const ban = bannerMsg ? `<div class="banner">${esc(bannerMsg)}</div>` : '';
+  const ban = (bannerMsg ? `<div class="banner">${esc(bannerMsg)}</div>` : '') + (S.mode === 'app' ? envCard() : '');
   if(S.mode==='legal'){ head(false); mount('legal-'+S.legal, ban+legalView(S.legal)); return; }
   if(!S.cliReady||!S.subReady){ head(false); mount('loading', ban+'<div class="card" id="view-loading"><p class="sub" style="margin:0">Abrindo…</p></div>'); return; }
   if(!S.cli || !S.cli.termos || S.cli.termos.versao!==TERMS_V){ head(false); mount('onboard', ban+onboardView()); return; }
@@ -7346,6 +7446,7 @@ function render(){
   if(S.mode==='semana'){ head(false); mount('semana', ban+semanaView()); setTimeout(()=>semanaPrep(S.semW||'cur'),0); return; }
   if(S.mode==='grp'){ head(false); mount('grp-'+(grpSt().atual||'l')+'-'+grpSt().aba, ban+grpView()); return; }
   if(S.mode==='ler'){ head(false); mount('ler-'+(lerSt().fase), ban+lerView()); return; }
+  if(S.mode==='gertreino'){ head(false); mount('gt-'+(gtSt().fase), ban+gtView()); return; }
   if(S.mode==='rem'){ head(false); mount('rem'+(remSt().ed?'-ed':''), ban+remView()); return; }
   if(S.mode==='bio'){ head(false); mount('bio'+(S.bioPre ? '-ia' + (S.bioPreN || 0) : ''), ban+bioForm()); return; }
   if(S.mode==='biorel'){ head(false); mount('biorel', ban+bioRelView()); const LB=bioList(), dB=(LB.find(z=>z.d===S.bioRel)||LB[LB.length-1]||{}).d; if(dB) setTimeout(()=>bioImgPrep(dB),0); return; }
@@ -7667,6 +7768,9 @@ document.addEventListener('click',e=>{
   if(/^push/.test(a) && pushAct(a,b)) return;
   if(/^rem/.test(a) && remAct(a,b)) return;
   if(/^ler/.test(a) && lerAct(a,b)) return;
+  if(/^gt/.test(a) && gtAct(a,b)) return;
+  if(a==='envver'){ envAbre(); return; }
+  if(a==='envrecusa'){ const L=S.ler; if(L && L.enviado) envResp(L.enviado.cod,'recusado'); S.ler=null; S.mode='app'; render(); toast('Envio recusado. Seu plano atual continua.'); return; }
   if(/^grp/.test(a) && grpAct(a,b)) return;
   if(a==='posttreinox'){ postAbrir(b.dataset.k, String(b.dataset.ini)); return; }
   if(/^post(dia|treino|close|m|share|modo|copy|pos|fig|est)$/.test(a)){ postAct(a,b); return; }
